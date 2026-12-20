@@ -7,6 +7,7 @@ import { arrange, canOpen, canPlay, canView, countText, crumbsOf, extOf, formatL
 import { formatBytes, formatCount } from './format.js';
 
 const SETTINGS_KEY = 'storage-tree:browse:v1';
+const SAVE_DEST_KEY = 'storage-tree:save-dest:v1'; // the Save dialog's folder, kept by app.js
 const HOME = '/storage/emulated/0/DCIM/Camera';
 const VIEWS = { large: { w: 204, h: 206 }, medium: { w: 132, h: 142 }, list: { w: 300, h: 34 }, details: { w: Infinity, h: 36 } };
 const BATCH = 32; // previews in one request
@@ -308,7 +309,7 @@ export function initBrowse({ $, h, api, store, toast, showMenu, deleteDialog, sa
     const m = folder.media[e.name];
     const dims = m?.[0] ? `${m[0]} × ${m[1]}` : '';
     const tip = [e.name, typeName(e), e.dir ? '' : formatBytes(e.size), formatWhen(e.mtime), dims].filter(Boolean).join('\n');
-    const el = h('div', { class: `b-cell${set.view === 'details' ? ' b-cols' : ''}`, role: 'option', title: tip, draggable: e.dir ? null : 'true', 'data-name': e.name });
+    const el = h('div', { class: `b-cell${set.view === 'details' ? ' b-cols' : ''}`, role: 'option', title: tip, draggable: 'true', 'data-name': e.name });
     el.append(h('div', { class: 'b-name' }, art(e), h('span', { class: 'b-label' }, e.name)));
     if (set.view === 'details') {
       el.append(h('div', { class: 'c-date' }, formatWhen(e.mtime)), h('div', { class: 'c-type' }, typeName(e)),
@@ -466,7 +467,7 @@ export function initBrowse({ $, h, api, store, toast, showMenu, deleteDialog, sa
     }
   }
 
-  async function save(items, at) {
+  async function save(items, at, move = false) {
     if (!items.length) return;
     try {
       const what = await whatText(items, at);
@@ -477,7 +478,8 @@ export function initBrowse({ $, h, api, store, toast, showMenu, deleteDialog, sa
         what,
         name: one ? items[0].name : null,
         isDir: items[0].dir,
-        start: (dest) => api(`/api/browse/${at.id}/pull`, { method: 'POST', body: JSON.stringify({ names: items.map((e) => e.name), dest }) }),
+        move,
+        start: (dest) => api(`/api/browse/${at.id}/pull`, { method: 'POST', body: JSON.stringify({ names: items.map((e) => e.name), dest, move }) }),
       });
     } catch (err) {
       failed(err);
@@ -515,6 +517,77 @@ export function initBrowse({ $, h, api, store, toast, showMenu, deleteDialog, sa
     }
   }
 
+  /* ---------- This PC: folders to copy or move phone files into ---------- */
+
+  const OURS = 'application/x-storage-tree'; // marks a drag of this list's own items
+  const PC_HINT = $('b-pc-hint').textContent;
+  let pcList = []; // [{ label, path }] from the server
+  let dragged = null; // { at: listing, items } while phone items are dragged
+
+  async function loadPc() {
+    try {
+      pcList = (await api('/api/pc-places')).places;
+    } catch { pcList = []; }
+    renderPc();
+  }
+
+  /** The PC folders, with the folder last saved into first when it isn't one of them. */
+  function renderPc() {
+    const last = store.get(SAVE_DEST_KEY)?.trim().replace(/[\\/]+$/, '');
+    const list = [...pcList];
+    if (last && !list.some((p) => p.path.toLowerCase() === last.toLowerCase())) list.unshift({ label: last.split(/[\\/]/).filter(Boolean).pop() ?? last, path: last, last: true });
+    $('b-pc').hidden = !list.length;
+    $('b-pc-list').replaceChildren(...list.map(pcButton));
+  }
+
+  function pcButton(p) {
+    const b = h('button', { type: 'button', title: `${p.path}\nClick for choices, or drop phone files here (hold Shift to move them)`, onclick: (ev) => pcMenu(ev, p) },
+      p.label, p.last ? h('small', {}, 'last used') : null);
+    b.addEventListener('dragover', (ev) => {
+      if (!dragged) return;
+      ev.preventDefault();
+      ev.dataTransfer.dropEffect = ev.shiftKey ? 'move' : 'copy';
+      b.classList.add('drop-on');
+    });
+    b.addEventListener('dragleave', () => b.classList.remove('drop-on'));
+    b.addEventListener('drop', (ev) => {
+      b.classList.remove('drop-on');
+      if (!dragged) return;
+      ev.preventDefault();
+      transfer(dragged.items, dragged.at, p.path, ev.shiftKey);
+    });
+    return b;
+  }
+
+  function pcMenu(ev, p) {
+    const items = folder ? picked() : [];
+    const what = items.length === 1 ? items[0].name : `${formatCount(items.length)} selected items`;
+    const actions = items.length ? [
+      { label: `Copy ${what} here`, run: () => transfer(items, folder, p.path, false) },
+      { label: `Move ${what} here`, run: () => transfer(items, folder, p.path, true) },
+    ] : [{ label: 'Select phone files first to copy or move them here', run: () => {}, disabled: true }];
+    actions.push({ label: 'Open in Explorer', run: () => api('/api/pc-places/show', { method: 'POST', body: JSON.stringify({ path: p.path }) }).catch(failed) });
+    showMenu(ev, p.label, p.path, actions);
+  }
+
+  /** Copies (or moves) items of a listing into a PC folder straight away. */
+  async function transfer(items, at, dest, move) {
+    if (!items.length || !at) return;
+    try {
+      const task = await api(`/api/browse/${at.id}/pull`, { method: 'POST', body: JSON.stringify({ names: items.map((e) => e.name), dest, move }) });
+      addTask(task);
+      toast(`${move ? 'Moving' : 'Copying'} ${items.length === 1 ? items[0].name : `${formatCount(items.length)} items`} to ${dest}`);
+    } catch (err) {
+      failed(err);
+    }
+  }
+
+  // A finished move changed the phone: read the open folder again.
+  document.addEventListener('storage-tree:task-end', (ev) => {
+    if (ev.detail?.kind === 'move' && folder && device && !$('browse').hidden) go(path, { step: false });
+  });
+  loadPc();
+
   function menuFor(ev, e) {
     if (!sel.selected.has(e.name)) choose(e.name, {});
     const items = picked();
@@ -525,6 +598,7 @@ export function initBrowse({ $, h, api, store, toast, showMenu, deleteDialog, sa
     if (one && !e.dir && (canView(e.name) || canPlay(e.name))) actions.push({ label: canPlay(e.name) ? 'Play' : 'View', run: () => view(e) });
     if (one && !e.dir && canOpen(e.name)) actions.push({ label: 'Open in Windows', run: () => openInWindows(e, at) });
     actions.push({ label: 'Save to PC…', run: () => save(items, at) });
+    actions.push({ label: 'Move to PC…', run: () => save(items, at, true) });
     if (one) actions.push({ label: 'Rename…', run: () => rename(e, at) });
     actions.push({ label: 'Delete from phone…', danger: true, run: () => remove(items, at) });
     showMenu(ev, one ? e.name : `${formatCount(items.length)} items`, one ? fullPath(e.name) : at.path, actions);
@@ -696,16 +770,33 @@ export function initBrowse({ $, h, api, store, toast, showMenu, deleteDialog, sa
       ]);
     }
   });
+  // Dragging out: one file also carries a DownloadURL, so it can be dropped into
+  // Explorer; any selection, folders too, can be dropped on a folder under This PC.
   scroll.addEventListener('dragstart', (ev) => {
     const e = cellAt(ev);
-    if (!e || e.dir) {
+    if (!e || !folder) {
       ev.preventDefault();
       return;
     }
-    const url = `${location.origin}/api/browse/${folder.id}/file?download=1&name=${encodeURIComponent(e.name)}`;
-    ev.dataTransfer.effectAllowed = 'copy';
-    ev.dataTransfer.setData('DownloadURL', `application/octet-stream:${dragName(e.name)}:${url}`);
-    ev.dataTransfer.setData('text/plain', fullPath(e.name));
+    if (!sel.selected.has(e.name)) choose(e.name, {});
+    const items = picked();
+    dragged = { at: folder, items };
+    ev.dataTransfer.effectAllowed = 'copyMove';
+    ev.dataTransfer.setData(OURS, String(items.length));
+    ev.dataTransfer.setData('text/plain', items.map((x) => fullPath(x.name)).join('\n'));
+    const one = items.length === 1 && !items[0].dir;
+    if (one) {
+      const url = `${location.origin}/api/browse/${folder.id}/file?download=1&name=${encodeURIComponent(e.name)}`;
+      ev.dataTransfer.setData('DownloadURL', `application/octet-stream:${dragName(e.name)}:${url}`);
+    }
+    renderPc();
+    $('b-side').classList.add('dragging');
+    $('b-pc-hint').textContent = `${one ? 'Drop on a folder here, or into Explorer.' : `Drop ${items.length === 1 ? 'it' : `these ${formatCount(items.length)}`} on a folder here.`} Hold Shift to move instead of copy.`;
+  });
+  scroll.addEventListener('dragend', () => {
+    dragged = null;
+    $('b-side').classList.remove('dragging');
+    $('b-pc-hint').textContent = PC_HINT;
   });
   let frame = 0;
   scroll.addEventListener('scroll', () => {

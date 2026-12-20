@@ -11,7 +11,7 @@ import { pullPlan, pullToPc } from '../lib/pull.js';
 import { recycle, removeOnPhone } from '../lib/remove.js';
 import { cancelScan, forget, getScan, protectedFolders, scanStatus, sizeProtected, startScan } from '../lib/scans.js';
 import { startTask, taskStatus } from '../lib/tasks.js';
-import { childrenOf, crumbs, fileTypes, largestFiles } from '../lib/tree.js';
+import { childrenOf, crumbs, SORTS, fileTypes, largestFiles } from '../lib/tree.js';
 
 /** What the routes below use to change things; tests swap in stand-ins. */
 export const deps = { recycle, removeOnPhone, findAdb, spawnAdb: spawn, statfs, listAsAdmin: undefined };
@@ -91,6 +91,8 @@ export function node({ params, query }) {
   if (!d) return fail(404, 'no-folder', 'No such folder in this scan.');
   const depth = Math.min(3, Math.max(1, Number(query.get('depth')) || 1));
   const limit = Math.min(5000, Math.max(1, Number(query.get('limit')) || 1000));
+  const sort = SORTS.includes(query.get('sort')) ? query.get('sort') : 'size';
+  const desc = query.get('desc') !== '0';
   return ok({
     id: d.id,
     name: d.name,
@@ -100,7 +102,7 @@ export function node({ params, query }) {
     dirCount: d.dirCount,
     mtime: d.mtime,
     crumbs: crumbs(d),
-    children: childrenOf(d, { limit, depth }),
+    children: childrenOf(d, { limit, depth, sort, desc }),
     ...(insideLocked(d) ? { locked: true } : {}),
   });
 }

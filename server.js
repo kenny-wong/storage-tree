@@ -25,6 +25,8 @@ export const VERSION = JSON.parse(readFileSync(new URL('./package.json', import.
 const ROUTES = [
   ['GET', '/api/version', () => ({ status: 200, body: { version: VERSION, downloads: join(homedir(), 'Downloads'), app: Boolean(process.versions.electron), dev: !process.env.STORAGE_TREE_INSTALLED } })],
   ['GET', '/api/drives', sources.drives],
+  ['GET', '/api/pc-places', sources.pcFolders],
+  ['POST', '/api/pc-places/show', sources.showFolder],
   ['GET', '/api/devices', sources.devices],
   ['GET', '/api/devices/:serial/storage', sources.storage],
   ['POST', '/api/wireless/pair', sources.pair],

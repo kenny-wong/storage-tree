@@ -15,6 +15,7 @@ const PHONE_PATH_KEY = 'storage-tree:phone-path:v1';
 const SAVE_DEST_KEY = 'storage-tree:save-dest:v1';
 const WIFI_ADDRESS_KEY = 'storage-tree:wifi-address:v1';
 const AUTO_ADMIN_KEY = 'storage-tree:auto-admin:v1'; // '1' or '0'; on unless turned off
+const TREE_SORT_KEY = 'storage-tree:tree-sort:v1'; // { by: size|date|name|count, desc }
 
 const store = {
   get(k) { try { return localStorage.getItem(k); } catch { return null; } },
@@ -58,6 +59,9 @@ const caretSvg = () => {
 
 const meter = (part, whole, full = false) => h('div', { class: `meter${full ? ' full' : ''}` }, h('i', { style: `width:${whole ? Math.min(100, (part / whole) * 100).toFixed(2) : 0}%` }));
 
+/** Column -> [label, first click descending?]. Size, files and dates start with the most; names A to Z. */
+const TREE_SORTS = { name: ['Name', false], size: ['Size', true], count: ['Files', true], date: ['Modified', true] };
+
 const state = {
   mode: 'local',
   scan: null, // status from the server
@@ -72,7 +76,20 @@ const state = {
   info: { downloads: '', app: false },
   tasks: [],
   taskTimer: null,
+  sort: readTreeSort(), // the folder list's order; the server picks and orders each folder's rows by it
 };
+
+function readTreeSort() {
+  try {
+    const s = JSON.parse(store.get(TREE_SORT_KEY) ?? '{}');
+    if (TREE_SORTS[s.by] && typeof s.desc === 'boolean') return { by: s.by, desc: s.desc };
+  } catch { /* damaged: the usual order */ }
+  return { by: 'size', desc: true };
+}
+
+const sortTag = () => `${state.sort.by}:${state.sort.desc ? 1 : 0}`;
+/** The query string for a folder's rows in the folder list's order. */
+const nodeQuery = () => `depth=3&sort=${state.sort.by}&desc=${state.sort.desc ? 1 : 0}`;
 
 /* ---------- source: this PC / phone ---------- */
 
@@ -80,7 +97,7 @@ const state = {
 const views = { local: null, phone: null, browse: null };
 
 function switchView(from, to) {
-  views[from] = state.scan ? { scan: state.scan, nodes: state.nodes, expanded: state.expanded, selected: state.selected } : null;
+  views[from] = state.scan ? { scan: state.scan, nodes: state.nodes, expanded: state.expanded, selected: state.selected, sort: sortTag() } : null;
   clearTimeout(state.pollTimer);
   const v = views[to];
   state.scan = v?.scan ?? null;
@@ -96,7 +113,10 @@ function switchView(from, to) {
   }
   renderStatus();
   if (state.scan.state === 'scanning') poll(); // it kept running on the server while the other tab was open
-  else if (state.scan.root) showResults(state.selected).catch((err) => showStatusError(err.message));
+  else if (state.scan.root) {
+    showResults(state.selected).catch((err) => showStatusError(err.message));
+    if (v.sort !== sortTag()) resort(); // the order was changed on the other tab
+  }
   if (state.scan.admin?.state === 'running') pollAdmin(state.scan.id);
 }
 
@@ -316,7 +336,7 @@ let liveAt = 0;
 /** The root, the open folder and every expanded folder, loaded again. */
 async function freshNodes(id) {
   const ids = [...new Set([0, state.selected, ...state.expanded].filter((n) => n === 0 || n === state.selected || state.nodes.has(n)))];
-  const got = await Promise.all(ids.map((n) => api(`/api/scans/${id}/nodes/${n}?depth=3`).catch(() => null)));
+  const got = await Promise.all(ids.map((n) => api(`/api/scans/${id}/nodes/${n}?${nodeQuery()}`).catch(() => null)));
   const nodes = new Map();
   ids.forEach((n, i) => { if (got[i]) nodes.set(n, got[i]); });
   return nodes.has(0) ? nodes : null;
@@ -467,7 +487,7 @@ function phoneGapLine(s) {
 async function fetchNode(nid) {
   const nodes = state.nodes; // the tab's own cache, even if the tab changes while this loads
   if (nodes.has(nid)) return nodes.get(nid);
-  const n = await api(`/api/scans/${state.scan.id}/nodes/${nid}?depth=3`);
+  const n = await api(`/api/scans/${state.scan.id}/nodes/${nid}?${nodeQuery()}`);
   nodes.set(nid, n);
   return n;
 }
@@ -581,6 +601,36 @@ async function toggle(nid) {
     state.expanded.add(nid);
   }
   renderTree();
+}
+
+/** Marks the sorted column in the folder list's header. */
+function renderSortHead() {
+  for (const b of $('tree-head').querySelectorAll('button[data-sort]')) {
+    const on = b.dataset.sort === state.sort.by;
+    b.textContent = TREE_SORTS[b.dataset.sort][0] + (on ? (state.sort.desc ? ' ▾' : ' ▴') : '');
+    b.setAttribute('aria-sort', on ? (state.sort.desc ? 'descending' : 'ascending') : 'none');
+    b.title = `Sort by ${TREE_SORTS[b.dataset.sort][0].toLowerCase()}${on ? ' (click again to reverse)' : ''}`;
+  }
+}
+
+/** Clicking a column: sort by it, or reverse it when it is already the order. */
+function sortTreeBy(by) {
+  state.sort = state.sort.by === by ? { by, desc: !state.sort.desc } : { by, desc: TREE_SORTS[by][1] };
+  store.set(TREE_SORT_KEY, JSON.stringify(state.sort));
+  renderSortHead();
+  resort();
+}
+
+/** Loads the open folders again in the current order, keeping them open. */
+async function resort() {
+  const id = state.scan?.id;
+  if (id == null || !state.scan.root) return;
+  const tag = sortTag();
+  const nodes = await freshNodes(id).catch(() => null);
+  if (!nodes || state.scan?.id !== id || sortTag() !== tag) return;
+  state.nodes = nodes;
+  renderTree();
+  drawMap();
 }
 
 function renderTree() {
@@ -907,16 +957,18 @@ function openSave(item) {
   });
 }
 
-/** Asks where to save; `start(dest)` starts the copy and gives its task. `name` is null when several items are saved. */
-function saveDialog({ path, what, name, isDir, start }) {
+/** Asks where to save; `start(dest)` starts the copy and gives its task. `name` is null when several items are saved. `move`: the words of a move. */
+function saveDialog({ path, what, name, isDir, start, move = false }) {
   const dlg = $('save-dialog');
+  $('save-title').textContent = move ? 'Move to this PC' : 'Save to this PC';
+  $('save-ok').textContent = move ? 'Move' : 'Save';
   $('save-path').textContent = path;
   $('save-what').textContent = what;
   const dest = $('save-dest');
   dest.value = store.get(SAVE_DEST_KEY) || state.info.downloads || '';
   const note = () => {
     const d = dest.value.trim().replace(/[\\/]+$/, '');
-    $('save-note').textContent = d ? `${name == null ? `Saved in ${d}` : `${isDir ? 'Saved as the folder' : 'Saved as'} ${d}\\${dragName(name)}`}. Files already there with the same size are skipped; other files of the same name are kept and the new one saved as “name (2)”.` : '';
+    $('save-note').textContent = d ? `${name == null ? `Saved in ${d}` : `${isDir ? 'Saved as the folder' : 'Saved as'} ${d}\\${dragName(name)}`}. Files already there with the same size are skipped; other files of the same name are kept and the new one saved as “name (2)”.${move ? ' Each file is deleted from the phone once it is saved and its size checked; skipped files stay on the phone.' : ''}` : '';
   };
   dest.oninput = note;
   note();
@@ -952,9 +1004,13 @@ function addTask(task) {
 
 async function pollTasks() {
   clearTimeout(state.taskTimer);
+  const wasRunning = new Set(state.tasks.filter((t) => t.state === 'running').map((t) => t.id));
   try {
     state.tasks = (await api('/api/tasks')).tasks;
   } catch { /* the server went away; try again */ }
+  for (const t of state.tasks) {
+    if (wasRunning.has(t.id) && t.state !== 'running') document.dispatchEvent(new CustomEvent('storage-tree:task-end', { detail: t }));
+  }
   renderTasks();
   if (state.tasks.some((t) => t.state === 'running')) state.taskTimer = setTimeout(pollTasks, 700);
 }
@@ -962,7 +1018,8 @@ async function pollTasks() {
 function taskLine(t) {
   const parts = [`${formatBytes(t.bytes)} of ${formatBytes(t.totalBytes)}`];
   if (t.totalFiles > 1) parts.push(`${formatCount(t.files)} of ${formatCount(t.totalFiles)} files`);
-  if (t.skipped) parts.push(`${formatCount(t.skipped)} already there`);
+  if (t.skipped) parts.push(`${formatCount(t.skipped)} already there${t.kind === 'move' ? ' (kept on the phone)' : ''}`);
+  if (t.kind === 'move' && t.deleted) parts.push(`${formatCount(t.deleted)} deleted from the phone`);
   if (t.state === 'running' && t.seconds > 2 && t.bytes > 0) parts.push(`${formatBytes(t.bytes / t.seconds)}/s`);
   if (t.state !== 'running') parts.push(formatSeconds(t.seconds));
   return parts.join(' · ');
@@ -970,6 +1027,7 @@ function taskLine(t) {
 
 const TASK_STATE = { running: 'Copying', done: 'Copied', 'done-errors': 'Copied with problems', failed: 'Copy failed', cancelled: 'Cancelled' };
 const OPEN_STATE = { running: 'Copying to open', done: 'Opened', 'done-errors': 'Not opened', failed: 'Not opened' };
+const MOVE_STATE = { running: 'Moving', done: 'Moved', 'done-errors': 'Moved with problems', failed: 'Move failed', cancelled: 'Cancelled' };
 const PUSH_STATE = { running: 'Copying to phone', done: 'Copied to phone', 'done-errors': 'Copied to phone with problems', failed: 'Copy to phone failed' };
 
 function renderTasks() {
@@ -981,7 +1039,7 @@ function renderTasks() {
     : null;
   box.replaceChildren(...(clear ? [clear] : []), ...state.tasks.map((t) => h('div', { class: `task ${t.state}` },
     h('div', { class: 'task-head' },
-      h('b', {}, (t.kind === 'open' ? OPEN_STATE[t.state] : t.kind === 'push' ? PUSH_STATE[t.state] : null) ?? TASK_STATE[t.state] ?? t.state), h('span', { class: 'task-label', title: t.dest ?? '' }, t.label),
+      h('b', {}, (t.kind === 'open' ? OPEN_STATE[t.state] : t.kind === 'push' ? PUSH_STATE[t.state] : t.kind === 'move' ? MOVE_STATE[t.state] : null) ?? TASK_STATE[t.state] ?? t.state), h('span', { class: 'task-label', title: t.dest ?? '' }, t.label),
       h('span', { class: 'task-buttons' },
         t.state === 'running' ? h('button', { type: 'button', class: 'ghost', onclick: () => api(`/api/tasks/${t.id}/cancel`, { method: 'POST' }).then(pollTasks) }, 'Cancel') : null,
         (t.state === 'done' || t.state === 'done-errors') && t.dest ? h('button', { type: 'button', class: 'ghost', onclick: () => api(`/api/tasks/${t.id}/reveal`, { method: 'POST' }).catch((err) => toast(err.message, true)) }, 'Show in Explorer') : null,
@@ -989,7 +1047,7 @@ function renderTasks() {
     meter(t.bytes, t.totalBytes || 1, t.state === 'failed'),
     h('div', { class: 'task-line muted' }, taskLine(t), t.state === 'running' && t.current ? h('span', { class: 'task-current', title: t.current }, ` · ${t.current.split('/').pop()}`) : null),
     t.error ? h('div', { class: 'task-error' }, t.error) : null,
-    t.errorCount ? h('details', {}, h('summary', {}, `${formatCount(t.errorCount)} ${t.errorCount === 1 ? 'file' : 'files'} not copied`),
+    t.errorCount ? h('details', {}, h('summary', {}, t.kind === 'move' ? `${formatCount(t.errorCount)} ${t.errorCount === 1 ? 'problem' : 'problems'}` : `${formatCount(t.errorCount)} ${t.errorCount === 1 ? 'file' : 'files'} not copied`),
       h('ul', {}, t.errors.map((e) => h('li', {}, `${e.path} — ${e.message}`)))) : null)));
 }
 
@@ -1262,6 +1320,8 @@ function init() {
     const n = state.nodes.get(state.selected);
     if (n) confirmDelete(dirItem({ id: n.id, name: n.name, size: n.size, count: n.count }, n.path));
   });
+  for (const b of $('tree-head').querySelectorAll('button[data-sort]')) b.addEventListener('click', () => sortTreeBy(b.dataset.sort));
+  renderSortHead();
   pollTasks();
   new ResizeObserver(() => drawMap()).observe($('map-wrap'));
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', drawMap);

@@ -306,6 +306,11 @@ const withDeps = (t, stand) => {
 };
 
 test('routes take items of a listing, never paths', async (t) => {
+  t.after(async () => {
+    await new Promise((ok) => setTimeout(ok, 50)); // let kept lists finish writing before their folder goes
+    delete process.env.STORAGE_TREE_BROWSE_DIR;
+  });
+  process.env.STORAGE_TREE_BROWSE_DIR = temp(t); // kept lists go here, not into the real app's folder
   let removed = null;
   withDeps(t, { run: runOf(listing(line('a.jpg'), line('b.jpg'))), removeManyOnPhone: async ({ paths }) => { removed = paths; return { left: [`${DIR}/b.jpg`], error: 'The phone said: no' }; } });
   const bad = (body) => browse.list({ body }).then((r) => r.status);
@@ -354,6 +359,83 @@ test('opening copies the file once, with its date, and refuses kinds that can ru
   assert.equal(Math.round(statSync(opened[0]).mtimeMs / 1000), 1_700_000_000);
   assert.deepEqual((await browse.open({ params, body: { name: 'p.jpg' } })).body, { opened: true });
   assert.deepEqual([pulls, opened.length], [1, 2]);
+});
+
+test('a move deletes from the phone only the files saved whole, never skipped or failed ones', async (t) => {
+  t.after(async () => {
+    await new Promise((ok) => setTimeout(ok, 50)); // let kept lists finish writing before their folder goes
+    delete process.env.STORAGE_TREE_BROWSE_DIR;
+  });
+  process.env.STORAGE_TREE_BROWSE_DIR = temp(t); // kept lists go here, not into the real app's folder
+  const dest = temp(t);
+  writeFileSync(join(dest, 'c.jpg'), '0123456789'); // already on the PC with the same size: skipped, kept on the phone
+  const removed = [];
+  const spawnAdb = (_adb, args) => {
+    const child = new EventEmitter();
+    child.pid = 1;
+    child.stdout = new PassThrough();
+    child.stderr = new PassThrough();
+    child.kill = () => {};
+    const bad = args.at(-2).endsWith('/b.jpg');
+    setImmediate(() => { writeFileSync(args.at(-1), bad ? '012' : '0123456789'); child.emit('close', 0, null); });
+    return child;
+  };
+  withDeps(t, {
+    run: runOf(listing(line('a.jpg'), line('b.jpg'), line('c.jpg'))),
+    spawnAdb,
+    statfs: async () => ({ bavail: 1e9, bsize: 4096 }),
+    removeManyOnPhone: async ({ paths }) => { removed.push(...paths); return { left: [], error: null }; },
+    removeEmptyDirsOnPhone: async () => { throw new Error('no folders were moved'); },
+  });
+  const { body } = await browse.list({ body: { serial: 'S1', path: DIR } });
+  const params = { id: String(body.id) };
+  const r = await browse.pull({ params, body: { names: ['a.jpg', 'b.jpg', 'c.jpg'], dest, move: true } });
+  assert.equal(r.status, 201);
+  assert.equal(r.body.kind, 'move');
+  const task = getTask(r.body.id);
+  while (task.state === 'running') await new Promise((ok) => setTimeout(ok, 10));
+  assert.equal(task.state, 'done-errors'); // b.jpg came short
+  assert.deepEqual(removed, [`${DIR}/a.jpg`]);
+  assert.deepEqual([task.deleted, task.skipped], [1, 1]);
+  assert.equal(readFileSync(join(dest, 'a.jpg'), 'utf8'), '0123456789');
+  assert.equal(existsSync(join(dest, 'b.jpg')), false);
+  assert.deepEqual([...getListing(body.id).entries.keys()], ['b.jpg', 'c.jpg']);
+  // A plain save deletes nothing.
+  const again = await browse.pull({ params, body: { names: ['c.jpg'], dest } });
+  const copy = getTask(again.body.id);
+  while (copy.state === 'running') await new Promise((ok) => setTimeout(ok, 10));
+  assert.deepEqual([again.body.kind, removed.length], ['pull', 1]);
+});
+
+test('a move whose deletes fail says so and keeps the files listed', async (t) => {
+  t.after(async () => {
+    await new Promise((ok) => setTimeout(ok, 50)); // let kept lists finish writing before their folder goes
+    delete process.env.STORAGE_TREE_BROWSE_DIR;
+  });
+  process.env.STORAGE_TREE_BROWSE_DIR = temp(t); // kept lists go here, not into the real app's folder
+  const dest = temp(t);
+  const spawnAdb = (_adb, args) => {
+    const child = new EventEmitter();
+    child.pid = 1;
+    child.stdout = new PassThrough();
+    child.stderr = new PassThrough();
+    child.kill = () => {};
+    setImmediate(() => { writeFileSync(args.at(-1), '0123456789'); child.emit('close', 0, null); });
+    return child;
+  };
+  withDeps(t, {
+    run: runOf(listing(line('a.jpg'))),
+    spawnAdb,
+    statfs: async () => ({ bavail: 1e9, bsize: 4096 }),
+    removeManyOnPhone: async ({ paths }) => ({ left: paths, error: 'The phone said: Read-only file system' }),
+  });
+  const { body } = await browse.list({ body: { serial: 'S1', path: DIR } });
+  const r = await browse.pull({ params: { id: String(body.id) }, body: { names: ['a.jpg'], dest, move: true } });
+  const task = getTask(r.body.id);
+  while (task.state === 'running') await new Promise((ok) => setTimeout(ok, 10));
+  assert.equal(task.deleted, 0);
+  assert.match(task.errors[0].message, /^Saved on the PC, but 1 file was not deleted from the phone\. The phone said: Read-only/);
+  assert.deepEqual([...getListing(body.id).entries.keys()], ['a.jpg']);
 });
 
 /** Collects what a route writes. */

@@ -13,7 +13,7 @@
     <div class="brand">
       <img src="icon.svg" alt="" width="26" height="26">
       <h1>Storage Tree</h1>
-      <span class="version" id="version">v1.9.0</span>
+      <span class="version" id="version">v1.10.0</span>
     </div>
     <div class="modes" role="tablist" aria-label="What to look at">
       <button type="button" role="tab" id="mode-local" aria-selected="true">This PC</button>
@@ -66,7 +66,7 @@
     <div class="panes">
       <section class="pane list-pane">
         <div class="view" id="view-tree">
-          <div class="grid-head tree-cols"><span>Name</span><span class="num">Size</span><span>Share</span><span class="num files-col">Files</span><span class="num hide-narrow">Modified</span></div>
+          <div class="grid-head tree-cols sort-head" id="tree-head"><button type="button" data-sort="name">Name</button><button type="button" class="num" data-sort="size">Size</button><span>Share</span><button type="button" class="num files-col" data-sort="count">Files</button><button type="button" class="num hide-narrow" data-sort="date">Modified</button></div>
           <div class="rows" id="tree" role="tree" tabindex="0" aria-label="Folders (Delete key deletes the open folder)"></div>
         </div>
         <div class="view" id="view-largest" hidden>
@@ -133,7 +133,14 @@
       </div>
     </div>
     <div class="b-panes">
-      <nav class="pane b-places" id="b-places" aria-label="Places"></nav>
+      <div class="pane b-side" id="b-side">
+        <nav class="b-places" id="b-places" aria-label="Places on the phone"></nav>
+        <nav class="b-places b-pc" id="b-pc" aria-label="Folders on this PC" hidden>
+          <h3>This PC</h3>
+          <div id="b-pc-list"></div>
+          <p class="b-pc-hint" id="b-pc-hint">Drop phone files on a folder to copy them (Shift moves them), or click it.</p>
+        </nav>
+      </div>
       <section class="pane b-list">
         <div class="grid-head b-cols" id="b-head" hidden></div>
         <div class="b-scroll" id="b-scroll" tabindex="0" role="listbox" aria-multiselectable="true" aria-label="Folder contents">
@@ -207,7 +214,7 @@
 
   <dialog id="save-dialog" class="dialog">
     <form method="dialog" id="save-form">
-      <h2>Save to this PC</h2>
+      <h2 id="save-title">Save to this PC</h2>
       <p class="path" id="save-path"></p>
       <p id="save-what"></p>
       <label class="stack-field">Into the folder

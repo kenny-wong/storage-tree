@@ -3,6 +3,25 @@
 import { findAdb, hostPortParam, mergeDevices, parseConnect, parseDevices, parseDf, parseDiskstats, parseMdns, parsePair, runAdb, serialParam } from '../lib/adb.js';
 import { listDrives } from '../lib/scan-local.js';
 import { fail, ok } from '../lib/http.js';
+import { pcPlaces } from '../lib/pc-places.js';
+import { spawn } from 'node:child_process';
+import { statSync } from 'node:fs';
+import { localPath } from './scans.js';
+
+/** This PC's usual folders (Downloads, Pictures, …), drop targets for phone files. */
+export async function pcFolders() {
+  return ok({ places: await pcPlaces() });
+}
+
+/** Opens a folder on this PC in Explorer. Folders only: Explorer would run a program it is given. */
+export function showFolder({ body }) {
+  const path = localPath(body?.path);
+  let isDir = false;
+  try { isDir = Boolean(path) && statSync(path).isDirectory(); } catch { /* not there */ }
+  if (!isDir) return fail(404, 'no-folder', `There is no folder ${path ?? ''}.`.trim());
+  if (process.platform === 'win32') spawn('explorer.exe', [path], { detached: true, stdio: 'ignore' }).unref();
+  return ok({ ok: true, path });
+}
 
 export async function drives() {
   return ok({ drives: await listDrives() });

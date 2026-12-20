@@ -13,7 +13,7 @@ import { fail, idParam, ok } from '../lib/http.js';
 import { adbBytes, IMAGE_TYPES, mediaKind, packPreviews, previews } from '../lib/preview.js';
 import { pullToPc, safeName } from '../lib/pull.js';
 import { createPush, phoneContents, phoneName, pushPlan } from '../lib/push.js';
-import { removeManyOnPhone } from '../lib/remove.js';
+import { removeEmptyDirsOnPhone, removeManyOnPhone } from '../lib/remove.js';
 import { getTask, startTask, taskStatus } from '../lib/tasks.js';
 import { extOf } from '../lib/tree.js';
 import { canOpen, VIDEO_TYPES } from '../public/browse-list.js';
@@ -21,7 +21,7 @@ import { formatBytes, formatCount } from '../public/format.js';
 import { existingAncestor, localPath } from './scans.js';
 
 /** What the routes use to reach the phone and Windows; tests swap in stand-ins. */
-export const deps = { findAdb, run: runAdb, spawnAdb: spawn, adbBytes, statfs, removeManyOnPhone, openFile, createPush };
+export const deps = { findAdb, run: runAdb, spawnAdb: spawn, adbBytes, statfs, removeManyOnPhone, removeEmptyDirsOnPhone, openFile, createPush };
 
 const MAX_BATCH = 64;
 const MAX_KEPT = 512 * 1024; // a preview the page made small
@@ -286,10 +286,17 @@ export async function measure({ params, body }) {
   }
 }
 
-/** Copies the named items into a folder on this PC, as a background task. */
+/**
+ * Copies the named items into a folder on this PC, as a background task.
+ * With `move`, each file saved whole is then deleted from the phone (also
+ * after a cancel: those are safely on the PC), and folders left empty go too.
+ * Files skipped because the PC already had one of that name and size stay on
+ * the phone: the same size doesn't prove the same file.
+ */
 export async function pull({ params, body }) {
   const [l, items, err] = itemsParam(params, body?.names, { fresh: true });
   if (err) return err;
+  const move = body?.move === true;
   const dest = localPath(body?.dest);
   if (!dest) return fail(400, 'bad-dest', 'Give a full folder path on this PC, such as C:\\Users\\you\\Downloads.');
   if (existsSync(dest) && !statSync(dest).isDirectory()) return fail(400, 'bad-dest', `${dest} is a file, not a folder.`);
@@ -302,12 +309,36 @@ export async function pull({ params, body }) {
   const short = await noSpace(plan.totalBytes, dest);
   if (short) return short;
   const label = items.length === 1 ? items[0].name : `${items.length} items from ${l.path}`;
-  const task = startTask({ kind: 'pull', label, dest: plan.name ? join(dest, plan.name) : dest, isFile: plan.isFile },
-    (t) => {
+  const task = startTask({ kind: move ? 'move' : 'pull', label, dest: plan.name ? join(dest, plan.name) : dest, isFile: plan.isFile },
+    async (t) => {
       for (const u of plan.unread) t.addError(u.path, u.message);
-      return pullToPc({ adb: l.adb, serial: l.serial, plan, dest, task: t, spawnAdb: deps.spawnAdb });
+      const saved = [];
+      try {
+        return await pullToPc({ adb: l.adb, serial: l.serial, plan, dest, task: t, spawnAdb: deps.spawnAdb, onSaved: (f) => saved.push(f.remote) });
+      } finally {
+        if (move) await movedOff(l, items, saved, t);
+      }
     });
   return ok(taskStatus(task), 201);
+}
+
+/** The phone side of a move: deletes the saved files, then the folders that are empty now. */
+async function movedOff(l, items, saved, t) {
+  let gone = new Set();
+  if (saved.length) {
+    t.current = 'Deleting from the phone…';
+    const { left, error } = await deps.removeManyOnPhone({ adb: l.adb, serial: l.serial, paths: saved });
+    const kept = new Set(left);
+    gone = new Set(saved.filter((p) => !kept.has(p)));
+    t.deleted = gone.size;
+    if (left.length) t.addError(left[0], `Saved on the PC, but ${formatCount(left.length)} ${left.length === 1 ? 'file was' : 'files were'} not deleted from the phone. ${error ?? ''}`.trim());
+  }
+  const dirs = items.filter((e) => e.dir).map((e) => childPath(l.path, e.name));
+  if (dirs.length && !t.cancelled) await deps.removeEmptyDirsOnPhone({ adb: l.adb, serial: l.serial, paths: dirs }).catch(() => {});
+  // Files of this folder that are gone; moved folders show their new state when the page reads the folder again.
+  const moved = items.filter((e) => !e.dir && gone.has(childPath(l.path, e.name)));
+  for (const e of moved) l.entries.delete(e.name);
+  if (moved.length) saveList(l.serial, l.path, { hw: l.hw, entries: [...l.entries.values()] });
 }
 
 /** The phone's answer to a command that ends with "echo OK" on success, as an error message or null. */

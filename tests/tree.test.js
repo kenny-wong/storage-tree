@@ -64,6 +64,37 @@ test('the "more" row names what it holds and the extension with most of its byte
   assert.deepEqual(kids[1], { kind: 'more', name: '6 smaller files', count: 6, files: 6, dirs: 0, size: 290, ext: 'jpg' });
 });
 
+test('childrenOf sorts by date, name or file count, either way, and picks the rows shown in that order', () => {
+  const t = sample(); // DCIM newest 300, Download 200, notes 50, Empty none
+  const names = (o) => childrenOf(t.root, o).map((k) => k.name);
+  assert.deepEqual(names({ sort: 'date' }), ['DCIM', 'Download', 'notes', 'Empty']);
+  assert.deepEqual(names({ sort: 'date', desc: false }), ['Empty', 'notes', 'Download', 'DCIM']);
+  assert.deepEqual(names({ sort: 'name', desc: false }), ['DCIM', 'Download', 'Empty', 'notes']);
+  assert.deepEqual(names({ sort: 'count' }), ['DCIM', 'Download', 'notes', 'Empty']); // 2 files, 1, then a file (0) beats an empty folder by size
+  assert.deepEqual(names({ sort: 'size', desc: false }), ['Empty', 'notes', 'Download', 'DCIM']);
+  assert.deepEqual(names({ sort: 'nonsense' }), names({}));
+  const newest = childrenOf(t.root, { sort: 'date', limit: 1 });
+  assert.equal(newest[0].name, 'DCIM');
+  assert.equal(newest[1].name, '3 older items');
+  assert.equal(childrenOf(t.root, { sort: 'name', limit: 1, desc: false })[1].name, '3 more items');
+});
+
+test('names sort as people expect: case ignored, numbers by value', () => {
+  const t = createTree('/c');
+  for (const n of ['img10.jpg', 'IMG2.jpg', 'b.txt', 'A.txt']) t.addFile([n], 1, 1);
+  t.finish();
+  assert.deepEqual(childrenOf(t.root, { sort: 'name', desc: false }).map((k) => k.name), ['A.txt', 'b.txt', 'IMG2.jpg', 'img10.jpg']);
+});
+
+test('deeper levels for the treemap stay biggest first whatever the order', () => {
+  const t = createTree('/c');
+  t.addFile(['d', 'old-big'], 900, 1);
+  t.addFile(['d', 'new-small'], 1, 99);
+  t.finish();
+  const [d] = childrenOf(t.root, { depth: 2, sort: 'date' });
+  assert.deepEqual(d.children.map((c) => c.name), ['old-big', 'new-small']);
+});
+
 test('childrenOf with depth 2 fills in the sub-folders for the treemap', () => {
   const t = sample();
   const kids = childrenOf(t.root, { depth: 2 });

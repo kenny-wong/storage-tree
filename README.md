@@ -29,7 +29,7 @@ To update, run a newer installer over the old one.
 ### 2. See what fills this PC
 
 1. On **This PC**, click a drive, or type a folder and press **Scan**. Results fill in while it scans.
-2. Look for big boxes in the treemap. Click a folder to open it; the path above the list takes you back up.
+2. Look for big boxes in the treemap. Click a folder to open it; the path above the list takes you back up. The list starts biggest first; click **Name**, **Size**, **Files** or **Modified** above it to sort by that instead (click again to reverse it), for example to find what changed most recently.
 3. Switch between **Folders**, **Largest files** and **File types** above the treemap. Each shows the folder you have open.
 
 Striped boxes are many small files together. **Include protected folders** also reads folders only an administrator may open, so Windows may ask for permission after the scan. Nothing is changed.
@@ -83,7 +83,9 @@ Choose **Browse phone** at the top right. No scan is needed: folders open one at
 
 - **Open:** double-click a folder, picture or video. In the viewer, the arrow keys go to the next or previous one and the wheel zooms a picture. Videos play straight from the phone and can be wound on at once (Space plays and pauses, Shift+arrow keys jump 5 seconds). Documents and other pictures (such as HEIC), and any video this window can't play, open in their usual Windows program, through a copy on this PC; changes you make to such a copy don't go back to the phone.
 - **Look:** **Large**, **Medium**, **List** or **Details** (dates, sizes, dimensions, video lengths). Sort by any of them, show only pictures or videos, or type part of a name.
-- **Select:** Ctrl and Shift clicks, or Ctrl+A. Right-click for **Save to PC…**, **Rename…** (or F2) and **Delete from phone…**. One file can be dragged into Explorer.
+- **Select:** Ctrl and Shift clicks, or Ctrl+A. Right-click for **Save to PC…**, **Move to PC…**, **Rename…** (or F2) and **Delete from phone…**.
+- **Copy or move to this PC by dragging:** drag any selection, folders too, onto a folder under **This PC** at the bottom left (Downloads, Pictures, Videos, Desktop, Documents, Music, and the folder you last saved into). It copies at once; hold **Shift** as you drop to move instead. Clicking one of those folders offers the same for the selected items, and **Open in Explorer**. A single file can also be dragged straight into Explorer.
+- **Move:** each file is deleted from the phone only after it is saved on the PC and its size checked, and folders left empty go too. A file skipped because the PC already has one of that name and size stays on the phone.
 - **Copy to the phone:** drag files or folders from Explorer onto the list, or use **Copy from PC**. They go into the folder that is open. As with saving to the PC, nothing is overwritten: the same file already there is skipped and a different one of the same name is kept, with the new one saved as "name (2)". Copied photos and videos keep their dates and show in the phone's gallery.
 - **New folder:** the **New folder** button, or right-click an empty part of the list.
 
@@ -148,13 +150,14 @@ node scripts/screenshots.mjs   # retakes the pictures in docs/images (needs Chro
 - `lib/adb.js`: finds adb and parses `adb devices -l`, `df -k`, `dumpsys diskstats`, `adb pair`, `adb connect` and `adb mdns services`; merges a phone's USB and Wi-Fi entries by its serial number.
 - `lib/tree.js`: the folder tree, totals, largest files and file types, and taking deleted entries out. Scans are kept in memory (the newest 3, plus the newest of each source, so the This PC and Phone tabs each go back to their own last scan).
 - `lib/robocopy.js`: Windows' robocopy in list-only mode (`/L`, Unicode log): locked files by name without special rights, and the protected folders in backup mode (`/B`) from one PowerShell started with `-Verb RunAs`.
-- `lib/remove.js`: the Recycle Bin (Windows' `SHFileOperation` through PowerShell) and `rm -rf` on a phone.
+- `lib/remove.js`: the Recycle Bin (Windows' `SHFileOperation` through PowerShell), `rm -rf` on a phone, and removing the folders a move left empty (`find -depth -type d | xargs rmdir`, which refuses any folder that still holds something).
+- `lib/pc-places.js`: this PC's Downloads, Pictures and other usual folders, read from Windows' "User Shell Folders", so folders moved to another drive or into OneDrive are found.
 - `lib/browse.js`: lists one phone folder (`find -maxdepth 1 | stat`) and keeps the list; every action names an item of a list, never a path. Dimensions and video lengths come from Android's media index (`content query`).
 - `lib/preview.js`: previews without reading whole files: the one inside a photo (EXIF, in the first 128 KB), then Android's own thumbnail (`.thumbnails/<id>.jpg`), then the whole picture when it is small. Many files are read by one `head -v`.
 - `lib/browse-store.js`: the previews, folder lists and opened copies kept on this PC, and tidying them up.
 - `lib/push.js`: copies from this PC to a phone. The page sends each file's bytes to the server, which writes them to a temporary file and sends them on with `adb push` under a hidden temporary name, renamed with `mv -n` (never over an existing file) once the size is checked. Videos are played from the phone through HTTP ranges served with `dd skip=… count=…`.
 - `lib/pull.js` and `lib/tasks.js`: copies from a phone, one `adb pull` per file, a few at a time, each written under a temporary `storagetree-….part` name and renamed when complete; a PC name is held while a file is saved to it, so two phone files that become the same Windows name are both kept; background tasks with progress and cancel.
-- `public/`: the page (plain HTML, CSS and ES modules); `treemap.js` is a squarified treemap layout drawn on a canvas, and `browse.js` the Browse tab, which draws only the tiles on screen. Dragging a phone file out uses Chrome's `DownloadURL` drag, which fetches the file from the phone as it is dropped.
+- `public/`: the page (plain HTML, CSS and ES modules); `treemap.js` is a squarified treemap layout drawn on a canvas, and `browse.js` the Browse tab, which draws only the tiles on screen. Dragging one phone file out uses Chrome's `DownloadURL` drag, which fetches the file from the phone as it is dropped; a drag of several items or folders is dropped on the page's own This PC folders, which start an `adb pull` copy (or move).
 - `electron/`: the desktop app, running the same server in its own window (port 8851).
 - `scripts/release.mjs`: builds the installer, checks that it holds what is committed and that the app starts, and publishes it with the notes from `docs/releases/<version>.md`. It stops unless everything is committed and pushed and the version is new.
 - `scripts/screenshots.mjs`: runs the real server and page with a made-up drive and phone in headless Chrome and saves the pictures in `docs/images`.
