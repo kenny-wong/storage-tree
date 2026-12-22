@@ -73,7 +73,10 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
 const SECURITY = {
   'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'",
   'X-Content-Type-Options': 'nosniff',
-  'Referrer-Policy': 'no-referrer',
+  // Not no-referrer: under it Chromium never fetches a file dragged out of the
+  // page (DownloadURL), so a drop into Explorer copies nothing. Other sites
+  // still get no referrer.
+  'Referrer-Policy': 'same-origin',
 };
 
 function sendStatic(res, pathname) {

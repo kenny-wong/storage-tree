@@ -81,6 +81,23 @@ test('the version on the page matches package.json', () => {
   assert.match(html, new RegExp(`id="version">v${version.replace(/\./g, '\\.')}<`));
 });
 
+test('the page’s headers let a file be dragged into Explorer', async () => {
+  const { createApp } = await import('../server.js');
+  const server = createApp({ port: 0 });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const { port } = server.address();
+  server.removeAllListeners('request');
+  server.on('request', createApp({ port }).listeners('request')[0]);
+  try {
+    const res = await fetch(`http://127.0.0.1:${port}/`);
+    await res.arrayBuffer();
+    // Under no-referrer Chromium never fetches a dragged DownloadURL: the drop copies nothing.
+    assert.equal(res.headers.get('referrer-policy'), 'same-origin');
+  } finally {
+    server.close();
+  }
+});
+
 test('the desktop window keeps its own pages, opens web links in the browser and refuses the rest', async () => {
   const { linkAction, windowKey } = await import('../electron/links.js');
   assert.equal(linkAction('http://127.0.0.1:8851/x', 'http://127.0.0.1:8851'), 'app');
