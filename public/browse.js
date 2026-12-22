@@ -20,7 +20,7 @@ const MAX_FULL = 6;
 const HEAD_H = 34; // a month's heading
 
 export function initBrowse({ $, h, api, store, toast, showMenu, deleteDialog, saveDialog, addTask, dragName }) {
-  const set = { path: HOME, view: 'large', sort: 'date', desc: true, hidden: false };
+  const set = { path: HOME, view: 'large', sort: 'date', desc: true, hidden: false, group: false };
   try {
     const s = JSON.parse(store.get(SETTINGS_KEY) ?? '{}');
     for (const k of Object.keys(set)) if (typeof s[k] === typeof set[k]) set[k] = s[k];
@@ -233,7 +233,8 @@ export function initBrowse({ $, h, api, store, toast, showMenu, deleteDialog, sa
     cells.clear();
     for (const el of heads.values()) el.remove();
     heads.clear();
-    groups = set.sort === 'date' ? monthGroups(shown) : [];
+    groups = set.group && set.sort === 'date' ? monthGroups(shown) : [];
+    $('b-bydate').disabled = set.sort !== 'date'; // months only make sense in date order
     drawing++;
     rail.hidden = groups.filter((g) => g.year != null).length < 2;
     panel.classList.toggle('grouped', groups.length > 0);
@@ -1056,6 +1057,13 @@ export function initBrowse({ $, h, api, store, toast, showMenu, deleteDialog, sa
     kind = ev.target.value;
     render();
     scroll.scrollTop = 0;
+  });
+  $('b-bydate').checked = set.group;
+  $('b-bydate').addEventListener('change', (ev) => {
+    set.group = ev.target.checked;
+    keep();
+    render();
+    if (cursor) reveal(cursor);
   });
   $('b-hidden').checked = set.hidden;
   $('b-hidden').addEventListener('change', (ev) => {

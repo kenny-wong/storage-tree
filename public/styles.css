@@ -400,6 +400,7 @@ main { flex: 1; display: flex; flex-direction: column; min-height: 0; padding: 1
 .b-group .field select { min-width: 0; }
 .b-check { display: flex; align-items: center; gap: 6px; color: var(--muted); cursor: pointer; }
 .b-check input { margin: 0; }
+.b-check:has(:disabled) { opacity: 0.5; cursor: default; }
 .b-panes { flex: 1; min-height: 0; display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 12px; }
 .b-side { display: flex; flex-direction: column; gap: 8px; padding: 8px; overflow: hidden; min-height: 0; }
 .b-places { display: flex; flex-direction: column; gap: 2px; }
