@@ -13,7 +13,8 @@
     <div class="brand">
       <img src="icon.svg" alt="" width="26" height="26">
       <h1>Storage Tree</h1>
-      <span class="version" id="version">v1.11.0</span>
+      <span class="version" id="version">v1.12.0</span>
+      <button type="button" class="ghost check-update" id="check-update" hidden>Check for updates</button>
     </div>
     <div class="modes" role="tablist" aria-label="What to look at">
       <button type="button" role="tab" id="mode-local" aria-selected="true">This PC</button>
@@ -21,6 +22,8 @@
       <button type="button" role="tab" id="mode-browse" aria-selected="false">Browse phone</button>
     </div>
   </header>
+
+  <section class="update" id="update" hidden aria-live="polite"></section>
 
   <section class="source" id="source-local">
     <div class="drives" id="drives"></div>

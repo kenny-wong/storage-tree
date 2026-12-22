@@ -2,6 +2,8 @@
 // own process and shows the page in its own window. adb comes with the
 // installer (resources/adb); a platform-tools adb already on this PC is
 // preferred, so two different adb versions don't keep restarting each other's server.
+// A new version left by `npm run dist` in the updates folder is offered in the
+// page ("Restart now") and installed silently: lib/app-update.js.
 
 process.env.UV_THREADPOOL_SIZE ??= '16';
 
@@ -10,6 +12,7 @@ import { existsSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createUpdater, updatesFolder } from '../lib/app-update.js';
 import { linkAction, windowKey } from './links.js';
 
 const NAME = 'Storage Tree';
@@ -32,6 +35,8 @@ app.setAppUserModelId(app.isPackaged ? 'io.github.kenny-wong.storage-tree' : 'io
 const devIcon = fileURLToPath(new URL('../build/icon.png', import.meta.url));
 
 let win = null;
+let updater = null;
+let quitting = false;
 
 /** The first port from `port` that nothing else listens on (the page's saved settings are per port, so it stays put when free). */
 function freePort(port, tries = 20) {
@@ -97,6 +102,22 @@ async function start() {
     const r = await (win ? dialog.showOpenDialog(win, options) : dialog.showOpenDialog(options));
     return r.canceled ? null : r.filePaths[0] ?? null;
   });
+  // Only the installed app updates itself (STORAGE_TREE_UPDATES lets a development copy try it).
+  const updates = app.isPackaged || process.env.STORAGE_TREE_UPDATES ? updatesFolder() : null;
+  if (updates) {
+    const { setUpdates } = await import('../api/update.js');
+    updater = createUpdater({ dir: updates, current: app.getVersion() });
+    updater.start();
+    setUpdates({
+      ready: updater.ready,
+      check: updater.check,
+      install: updater.install,
+      quit: () => {
+        quitting = true;
+        app.exit(0); // not quit(): the page has already asked about running copies
+      },
+    });
+  }
   const port = await freePort(PORT);
   const server = createApp({ port });
   server.listen(port, '127.0.0.1', () => openWindow(`http://127.0.0.1:${port}/`, runningTasks));
@@ -111,6 +132,15 @@ if (!app.requestSingleInstanceLock()) {
     win.focus();
   });
   app.on('window-all-closed', () => app.quit());
+  // Closing the app with a new version waiting installs it (silently, without reopening).
+  app.on('will-quit', (event) => {
+    if (quitting || !updater?.ready()) return;
+    event.preventDefault();
+    quitting = true;
+    updater.install({ reopen: false })
+      .catch((err) => console.error('Installing the new version on closing', err))
+      .finally(() => app.exit(0));
+  });
   app.whenReady().then(start).catch((err) => {
     dialog.showErrorBox(NAME, `The app couldn’t start:\n${err.stack ?? err.message}`);
     app.exit(1);

@@ -14,6 +14,7 @@ import * as sources from './api/sources.js';
 import * as scans from './api/scans.js';
 import * as tasks from './api/tasks.js';
 import * as browse from './api/browse.js';
+import * as update from './api/update.js';
 import { homedir } from 'node:os';
 
 export const PORT = Number(process.env.PORT) || 8850;
@@ -23,7 +24,9 @@ const CHROME = process.env.CHROME || 'C:\\Program Files\\Google\\Chrome\\Applica
 export const VERSION = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version;
 
 const ROUTES = [
-  ['GET', '/api/version', () => ({ status: 200, body: { version: VERSION, downloads: join(homedir(), 'Downloads'), app: Boolean(process.versions.electron), dev: !process.env.STORAGE_TREE_INSTALLED } })],
+  ['GET', '/api/version', () => ({ status: 200, body: { version: VERSION, downloads: join(homedir(), 'Downloads'), app: Boolean(process.versions.electron), dev: !process.env.STORAGE_TREE_INSTALLED, ...update.updateState() } })],
+  ['POST', '/api/update/check', update.checkUpdate],
+  ['POST', '/api/update/install', update.installUpdate],
   ['GET', '/api/drives', sources.drives],
   ['GET', '/api/pc-places', sources.pcFolders],
   ['POST', '/api/pc-places/show', sources.showFolder],

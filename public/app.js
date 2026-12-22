@@ -7,6 +7,7 @@ import { appDirsSize, isWholeShared, notScanned, phoneUsed } from './phone-gap.j
 import { describePhoneFolder, findIn, GUIDE, KINDS } from './phone-folders.js';
 import { squarify } from './treemap.js';
 import { initBrowse } from './browse.js';
+import { initUpdate } from './update.js';
 
 const $ = (id) => document.getElementById(id);
 const MODE_KEY = 'storage-tree:mode:v1';
@@ -1311,6 +1312,7 @@ function renderLegend() {
 /* ---------- start ---------- */
 
 const browse = initBrowse({ $, h, api, store, toast, showMenu, deleteDialog, saveDialog, addTask, dragName });
+initUpdate({ $, h, api, store });
 
 function init() {
   api('/api/version').then((v) => {

@@ -35,6 +35,13 @@ adb from Android SDK Platform-Tools${adb ? ` ${adb}` : ''}. Its licences (Apache
 `;
 }
 
+/** What the installed app shows as new in an offered version: the lines of its release notes, else the commit's line. */
+export function offerNotes({ version, written, subject }) {
+  if (written) return written.split(/\r?\n/).map((l) => l.replace(/^\s*(?:[-*]|#+)\s+/, '').replace(/\*\*/g, '').trim()).filter(Boolean).slice(0, 20);
+  const prefix = `Storage Tree ${version}: `;
+  return subject.startsWith(prefix) ? [subject.slice(prefix.length)] : [];
+}
+
 /** "word one\n# comment\n" -> ['word one'] */
 export const wordList = (text) => text.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
 
