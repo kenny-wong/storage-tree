@@ -426,7 +426,7 @@ main { flex: 1; display: flex; flex-direction: column; min-height: 0; padding: 1
 .b-space { position: relative; }
 .b-main { flex: 1; min-height: 0; display: flex; }
 .b-main > .b-scroll { min-width: 0; }
-/* month headings and the year / month scroll bar, when sorted by date */
+/* day headings and the year / month scroll bar, when grouped by date */
 .grouped .b-scroll { padding-top: 0; }
 .b-sec { position: absolute; left: 0; right: 0; z-index: 1; pointer-events: none; }
 .b-month { position: sticky; top: 0; display: flex; align-items: baseline; gap: 8px; height: 34px; padding: 9px 6px 0; background: var(--panel); font-weight: 600; white-space: nowrap; user-select: none; pointer-events: auto; }

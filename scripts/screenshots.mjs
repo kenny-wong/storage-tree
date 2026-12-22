@@ -330,7 +330,7 @@ try {
   await size();
   await run("document.getElementById('mode-browse').click()");
   await until("document.querySelectorAll('.b-art img').length > 8");
-  await run("document.getElementById('b-bydate').click()"); // the picture shows the months
+  await run("document.getElementById('b-bydate').click()"); // the picture shows the headings
   await until("document.querySelector('.b-month')");
   await run("const c = document.querySelectorAll('.b-cell'); c[7].click(); document.getElementById('b-scroll').blur()");
   await sleep(600);

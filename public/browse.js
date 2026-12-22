@@ -3,7 +3,7 @@
 // asked for, many in one request. Folders seen before show at once from
 // memory while the phone is asked again.
 
-import { arrange, canOpen, canPlay, canView, countText, crumbsOf, extOf, formatLength, formatWhen, hasPreview, kindOfEntry, monthGroups, placeOf, railMarks, rowStep, select, typeName, unpackPreviews, windowOf } from './browse-list.js';
+import { arrange, canOpen, canPlay, canView, countText, crumbsOf, extOf, formatLength, formatWhen, hasPreview, kindOfEntry, dayGroups, monthStarts, placeOf, railMarks, rowStep, select, typeName, unpackPreviews, windowOf } from './browse-list.js';
 import { formatBytes, formatCount } from './format.js';
 import { driveLabel, followDrive } from './pc-drives.js';
 
@@ -17,7 +17,7 @@ const LANES = 2; // requests at once
 const MAX_THUMBS = 3000;
 const MAX_FOLDERS = 25;
 const MAX_FULL = 6;
-const HEAD_H = 34; // a month's heading
+const HEAD_H = 34; // a day's heading
 
 export function initBrowse({ $, h, api, store, toast, showMenu, deleteDialog, saveDialog, addTask, dragName }) {
   const set = { path: HOME, view: 'large', sort: 'date', desc: true, hidden: false, group: false };
@@ -32,7 +32,7 @@ export function initBrowse({ $, h, api, store, toast, showMenu, deleteDialog, sa
   let folder = null; // { id, path, entries, media, scroll }
   let path = set.path;
   let shown = []; // entries in the order on screen
-  let groups = []; // their month headings, when sorted by date
+  let groups = []; // their day headings, when grouped by date
   let drawing = 0; // counts render(): the rail's marks are made again after one
   let sel = { selected: new Set(), anchor: null };
   let cursor = null;
@@ -42,7 +42,7 @@ export function initBrowse({ $, h, api, store, toast, showMenu, deleteDialog, sa
   const forward = [];
   const folders = new Map(); // serial + path -> folder, to show at once
   const cells = new Map(); // name -> element on screen
-  const heads = new Map(); // month -> its heading's box, on screen
+  const heads = new Map(); // day -> its heading's box, on screen
 
   const scroll = $('b-scroll');
   const space = $('b-space');
@@ -233,10 +233,10 @@ export function initBrowse({ $, h, api, store, toast, showMenu, deleteDialog, sa
     cells.clear();
     for (const el of heads.values()) el.remove();
     heads.clear();
-    groups = set.group && set.sort === 'date' ? monthGroups(shown) : [];
-    $('b-bydate').disabled = set.sort !== 'date'; // months only make sense in date order
+    groups = set.group && set.sort === 'date' ? dayGroups(shown) : [];
+    $('b-bydate').disabled = set.sort !== 'date'; // days only make sense in date order
     drawing++;
-    rail.hidden = groups.filter((g) => g.year != null).length < 2;
+    rail.hidden = monthStarts(groups).length < 2;
     panel.classList.toggle('grouped', groups.length > 0);
     panel.classList.toggle('railed', !rail.hidden);
     $('b-sort').value = set.sort;
@@ -296,7 +296,7 @@ export function initBrowse({ $, h, api, store, toast, showMenu, deleteDialog, sa
     drawRail(w);
   }
 
-  /** The headings near the screen. Each sits in a box as tall as its month, so it stays at the top while that month passes. */
+  /** The headings near the screen. Each sits in a box as tall as its month, so it stays at the top while that day passes. */
   function drawHeads(w) {
     const near = w.head ? w.near : [];
     for (const [key, el] of heads) {
@@ -328,7 +328,7 @@ export function initBrowse({ $, h, api, store, toast, showMenu, deleteDialog, sa
     if (rail.hidden || !height) return;
     sections = w.sections;
     span = Math.max(w.total, scroll.clientHeight);
-    const size = Math.max(16, (scroll.clientHeight / span) * height); // at least a label high, so it marks the month
+    const size = Math.max(16, (scroll.clientHeight / span) * height); // at least a label high, so it marks the month it is in
     thumb.style.height = `${size}px`;
     thumb.style.top = `${Math.max(0, Math.min(height - size, (scroll.scrollTop / span) * height))}px`;
     const says = `${drawing}|${w.total}|${span}|${height}`;
@@ -345,7 +345,7 @@ export function initBrowse({ $, h, api, store, toast, showMenu, deleteDialog, sa
 
   const railY = (ev) => Math.max(0, Math.min(marks.clientHeight, ev.clientY - marks.getBoundingClientRect().top));
 
-  /** The month under the pointer (or, while dragging, at the top of the list), beside the rail. */
+  /** The day under the pointer (or, while dragging, at the top of the list), beside the rail. */
   function showBubble(ev) {
     const y = railY(ev);
     const at = grab == null ? (y / marks.clientHeight) * span : scroll.scrollTop;
@@ -431,7 +431,7 @@ export function initBrowse({ $, h, api, store, toast, showMenu, deleteDialog, sa
     if (i < 0) return;
     const w = layout();
     const { y } = placeOf(w, i);
-    if (y - w.head < scroll.scrollTop) scroll.scrollTop = y - w.head; // clear of the month's heading
+    if (y - w.head < scroll.scrollTop) scroll.scrollTop = y - w.head; // clear of the day's heading
     else if (y + w.cellH > scroll.scrollTop + scroll.clientHeight - 12) scroll.scrollTop = y + w.cellH - scroll.clientHeight + 12;
   }
 

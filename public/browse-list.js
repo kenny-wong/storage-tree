@@ -71,14 +71,15 @@ export function arrange(entries, { sort = 'date', desc = true, text = '', kind =
 }
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 /**
- * The headings of a list already sorted by date: one for each month, in the
+ * The headings of a list already sorted by date: one for each day, in the
  * order shown, as [{ key, label, year, month, first, count }]. Folders (which
  * come first) and files without a date get their own. Empty when no file has
  * a date, as there is then nothing to group.
  */
-export function monthGroups(entries) {
+export function dayGroups(entries) {
   const groups = [];
   for (let i = 0; i < entries.length; i++) {
     const e = entries[i];
@@ -93,8 +94,8 @@ export function monthGroups(entries) {
       const d = new Date(e.mtime * 1000);
       year = d.getFullYear();
       month = d.getMonth();
-      key = `${year}-${month + 1}`;
-      label = `${MONTHS[month]} ${year}`;
+      key = `${year}-${month + 1}-${d.getDate()}`;
+      label = `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[month]} ${year}`;
     }
     if (groups.at(-1)?.key === key) groups.at(-1).count++;
     else groups.push({ key, label, year, month, first: i, count: 1 });
@@ -104,7 +105,7 @@ export function monthGroups(entries) {
 
 /**
  * Where items go in a scrolling area `width` wide, and which of them are near
- * the part on screen. With `groups` (monthGroups), each starts on a new row
+ * the part on screen. With `groups` (dayGroups), each starts on a new row
  * under a heading `headH` high.
  */
 export function windowOf({ count, width, height, scrollTop, cellW, cellH, groups = null, headH = 0, over = 2 }) {
@@ -156,13 +157,19 @@ export function rowStep(w, i, by) {
   return i;
 }
 
+/** The first heading of each month, leaving out folders and undated files. */
+export function monthStarts(sections) {
+  const dated = sections.filter((s) => s.year != null);
+  return dated.filter((s, i) => s.year !== dated[i - 1]?.year || s.month !== dated[i - 1]?.month);
+}
+
 /**
- * The year and month marks beside the list, for a rail `height` high that
- * stands for `span` of scrolling. Labels that would sit on one another are
+ * The year and month marks beside the list (one for each month, at its first
+ * heading), for a rail `height` high that stands for `span` of scrolling. Labels that would sit on one another are
  * left out (a month then shows as a dot); the first month of a year goes first.
  */
 export function railMarks(sections, span, height, gap = 15) {
-  const marks = sections.filter((s) => s.year != null).map((s) => ({ top: s.top, y: Math.max(0, Math.min(height - gap, (s.top / span) * height)), year: s.year, month: MONTHS[s.month].slice(0, 3), title: s.label }));
+  const marks = monthStarts(sections).map((s) => ({ top: s.top, y: Math.max(0, Math.min(height - gap, (s.top / span) * height)), year: s.year, month: MONTHS[s.month].slice(0, 3), title: `${MONTHS[s.month]} ${s.year}` }));
   const startsYear = marks.filter((m, i) => m.year !== marks[i - 1]?.year);
   const fitting = (list) => {
     const kept = [];

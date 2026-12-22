@@ -12,7 +12,7 @@ import { batches, exifPreview, headCommand, mediaKind, packPreviews, parseHeads,
 import { removeManyOnPhone } from '../lib/remove.js';
 import { LIST_END } from '../lib/scan-phone.js';
 import { getTask } from '../lib/tasks.js';
-import { arrange, canOpen, canView, countText, crumbsOf, formatLength, hasPreview, monthGroups, placeOf, railMarks, rowStep, select, typeName, unpackPreviews, windowOf } from '../public/browse-list.js';
+import { arrange, canOpen, canView, countText, crumbsOf, formatLength, hasPreview, dayGroups, placeOf, railMarks, rowStep, select, typeName, unpackPreviews, windowOf } from '../public/browse-list.js';
 
 const temp = (t) => {
   const d = mkdtempSync(join(tmpdir(), 'storage-tree-browse-'));
@@ -515,14 +515,14 @@ test('only the tiles near the screen are drawn', () => {
 /** Seconds since 1970 for the middle of a day in this PC's own time, so months don't shift with the time zone. */
 const day = (year, month, d = 15) => new Date(year, month - 1, d, 12).getTime() / 1000;
 
-test('month headings follow the order shown', () => {
-  const list = [E('Trips', { dir: true }), E('a', { mtime: day(2026, 12, 2) }), E('b', { mtime: day(2026, 12, 1) }), E('c', { mtime: day(2026, 3) }), E('d', { mtime: day(2025, 3) }), E('e', { mtime: 0 })];
-  assert.deepEqual(monthGroups(list).map((g) => [g.label, g.first, g.count]), [['Folders', 0, 1], ['December 2026', 1, 2], ['March 2026', 3, 1], ['March 2025', 4, 1], ['No date', 5, 1]]);
-  assert.deepEqual(monthGroups([E('Trips', { dir: true }), E('e', { mtime: 0 })]), []); // nothing dated: nothing to group
+test('day headings follow the order shown', () => {
+  const list = [E('Trips', { dir: true }), E('a', { mtime: day(2026, 12, 2) }), E('a2', { mtime: day(2026, 12, 2) - 3600 }), E('b', { mtime: day(2026, 12, 1) }), E('c', { mtime: day(2026, 3) }), E('d', { mtime: day(2025, 3) }), E('e', { mtime: 0 })];
+  assert.deepEqual(dayGroups(list).map((g) => [g.label, g.first, g.count]), [['Folders', 0, 1], ['Wednesday 2 December 2026', 1, 2], ['Tuesday 1 December 2026', 3, 1], ['Sunday 15 March 2026', 4, 1], ['Saturday 15 March 2025', 5, 1], ['No date', 6, 1]]);
+  assert.deepEqual(dayGroups([E('Trips', { dir: true }), E('e', { mtime: 0 })]), []); // nothing dated: nothing to group
 });
 
-test('each month starts a new row under its heading', () => {
-  // Three columns: a month of 4 (two rows), one of 2, one of 7.
+test('each day starts a new row under its heading', () => {
+  // Three columns: a day of 4 (two rows), one of 2, one of 7.
   const groups = [{ key: 'a', first: 0, count: 4 }, { key: 'b', first: 4, count: 2 }, { key: 'c', first: 6, count: 7 }];
   const w = windowOf({ count: 13, width: 300, height: 100, scrollTop: 0, cellW: 100, cellH: 100, groups, headH: 20, over: 0 });
   assert.deepEqual(w.sections.map((s) => [s.top, s.height]), [[0, 220], [220, 120], [340, 320]]);
@@ -543,7 +543,8 @@ test('each month starts a new row under its heading', () => {
 
 test('the year and month bar leaves out labels that would overlap', () => {
   const at = (year, month, top) => ({ year, month, top, label: `${month + 1}/${year}` });
-  const sections = [{ year: null, top: 0, label: 'Folders' }, at(2026, 11, 50), at(2026, 10, 60), at(2026, 2, 400), at(2025, 11, 410), at(2025, 0, 990)];
+  const sections = [{ year: null, top: 0, label: 'Folders' }, at(2026, 11, 50), at(2026, 11, 55), // two days of one month: one mark
+     at(2026, 10, 60), at(2026, 2, 400), at(2025, 11, 410), at(2025, 0, 990)];
   const { years, months } = railMarks(sections, 1000, 500);
   assert.deepEqual(years.map((m) => [m.label, m.y, m.top]), [['2026', 25, 50], ['2025', 205, 410]]);
   // The year's first month wins over its neighbour above; the last one is kept inside the rail.
