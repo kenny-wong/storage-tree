@@ -13,7 +13,7 @@
     <div class="brand">
       <img src="icon.svg" alt="" width="26" height="26">
       <h1>Storage Tree</h1>
-      <span class="version" id="version">v1.16.0</span>
+      <span class="version" id="version">v1.17.0</span>
       <button type="button" class="ghost check-update" id="check-update" hidden>Check for updates</button>
     </div>
     <div class="modes" role="tablist" aria-label="What to look at">
@@ -181,6 +181,21 @@
       <button type="button" class="v-side prev" id="v-prev" aria-label="Previous picture">‹</button>
       <button type="button" class="v-side next" id="v-next" aria-label="Next picture">›</button>
     </div>
+  </dialog>
+
+  <dialog id="day-dialog" class="dialog">
+    <form id="day-form">
+      <h2 id="day-title"></h2>
+      <label class="stack-field">Name
+        <input id="day-name" type="text" autocomplete="off" maxlength="60" placeholder="e.g. Sam’s birthday">
+      </label>
+      <fieldset class="icon-picks" id="day-icons"><legend>Icon</legend></fieldset>
+      <div class="dialog-buttons">
+        <button type="button" class="ghost" id="day-remove">Remove</button>
+        <button type="button" class="ghost" id="day-cancel">Cancel</button>
+        <button type="submit" class="primary">Save</button>
+      </div>
+    </form>
   </dialog>
 
   <dialog id="name-dialog" class="dialog">

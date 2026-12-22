@@ -5,9 +5,11 @@
 
 import { arrange, canOpen, canPlay, canView, countText, crumbsOf, extOf, formatLength, formatWhen, hasPreview, kindOfEntry, dayGroups, monthStarts, placeOf, railMarks, rowStep, select, typeName, unpackPreviews, windowOf } from './browse-list.js';
 import { formatBytes, formatCount } from './format.js';
+import { ICONS, readNotes, setNote, writeNotes } from './day-notes.js';
 import { driveLabel, followDrive } from './pc-drives.js';
 
 const SETTINGS_KEY = 'storage-tree:browse:v1';
+const NOTES_KEY = 'storage-tree:day-notes:v1'; // names and icons given to days
 const SAVE_DEST_KEY = 'storage-tree:save-dest:v1'; // the Save dialog's folder, kept by app.js
 const SAVE_VOL_KEY = 'storage-tree:save-vol:v1'; // and its drive's serial number
 const HOME = '/storage/emulated/0/DCIM/Camera';
@@ -43,6 +45,7 @@ export function initBrowse({ $, h, api, store, toast, showMenu, deleteDialog, sa
   const folders = new Map(); // serial + path -> folder, to show at once
   const cells = new Map(); // name -> element on screen
   const heads = new Map(); // day -> its heading's box, on screen
+  let notes = readNotes(store.get(NOTES_KEY));
 
   const scroll = $('b-scroll');
   const space = $('b-space');
@@ -307,13 +310,56 @@ export function initBrowse({ $, h, api, store, toast, showMenu, deleteDialog, sa
     for (const s of near) {
       let el = heads.get(s.key);
       if (!el) {
-        el = h('div', { class: 'b-sec', role: 'presentation' }, h('div', { class: 'b-month' }, s.label, h('small', {}, formatCount(s.count))));
+        el = h('div', { class: 'b-sec', role: 'presentation' }, h('div', { class: 'b-month' }, heading(s)));
         heads.set(s.key, el);
         space.append(el);
       }
       el.style.top = `${s.top}px`;
       el.style.height = `${s.height}px`;
     }
+  }
+
+  /** A heading's words; a day's is a button that names it. */
+  function heading(s) {
+    const count = h('small', {}, formatCount(s.count));
+    if (s.year == null) return [s.label, count]; // folders, files without a date
+    const note = notes.get(s.key);
+    return h('button', { type: 'button', class: 'b-day', title: 'Click to name this day or give it an icon', onclick: () => askDay(s) },
+      note?.icon ? h('span', { class: 'b-day-icon' }, note.icon) : null,
+      h('span', {}, s.label),
+      note?.name ? h('span', { class: 'b-day-name' }, note.name) : null,
+      count,
+      h('i', { class: 'b-pen', 'aria-hidden': 'true' }, '✎'));
+  }
+
+  $('day-icons').append(...[['', 'No icon'], ...ICONS].map(([icon, label]) => h('label', { title: label },
+    h('input', { type: 'radio', name: 'day-icon', value: icon, 'aria-label': label }),
+    h('span', {}, icon || 'None'))));
+  $('day-cancel').addEventListener('click', () => $('day-dialog').close());
+  $('day-dialog').addEventListener('close', () => scroll.focus({ preventScroll: true }));
+
+  function askDay(s) {
+    const dlg = $('day-dialog');
+    const note = notes.get(s.key);
+    $('day-title').textContent = s.label;
+    $('day-name').value = note?.name ?? '';
+    for (const r of $('day-icons').querySelectorAll('input')) r.checked = r.value === (note?.icon ?? '');
+    $('day-remove').hidden = !note;
+    const done = (value) => {
+      notes = setNote(readNotes(store.get(NOTES_KEY)), s.key, value);
+      store.set(NOTES_KEY, writeNotes(notes));
+      dlg.close();
+      heads.get(s.key)?.remove(); // drawn again with the new words
+      heads.delete(s.key);
+      draw();
+    };
+    $('day-form').onsubmit = (ev) => {
+      ev.preventDefault();
+      done({ name: $('day-name').value, icon: $('day-icons').querySelector('input:checked')?.value ?? '' });
+    };
+    $('day-remove').onclick = () => done(null);
+    dlg.showModal();
+    $('day-name').focus();
   }
 
   /* ---------- the year and month scroll bar ---------- */
@@ -351,7 +397,8 @@ export function initBrowse({ $, h, api, store, toast, showMenu, deleteDialog, sa
     const at = grab == null ? (y / marks.clientHeight) * span : scroll.scrollTop;
     const s = sections.findLast((x) => x.top <= at + 1) ?? sections[0];
     if (!s) return;
-    bubble.textContent = s.label;
+    const note = notes.get(s.key);
+    bubble.textContent = [note?.icon, s.label, note?.name ? `· ${note.name}` : ''].filter(Boolean).join(' ');
     bubble.style.top = `${Math.max(12, Math.min(marks.clientHeight - 12, y))}px`;
     bubble.hidden = false;
   }
@@ -939,7 +986,7 @@ export function initBrowse({ $, h, api, store, toast, showMenu, deleteDialog, sa
   let typed = '';
   let typedAt = 0;
   scroll.addEventListener('keydown', (ev) => {
-    if (!folder || ev.altKey) return;
+    if (!folder || ev.altKey || ev.target.closest('.b-month')) return; // a heading's keys are its own
     const w = layout();
     const at = shown.findIndex((e) => e.name === cursor);
     const page = Math.max(1, Math.floor((scroll.clientHeight - w.head) / w.cellH));

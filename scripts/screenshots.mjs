@@ -331,7 +331,8 @@ try {
   await run("document.getElementById('mode-browse').click()");
   await until("document.querySelectorAll('.b-art img').length > 8");
   await run("document.getElementById('b-bydate').click()"); // the picture shows the headings
-  await until("document.querySelector('.b-month')");
+  await until("document.querySelector('.b-day')");
+  await run("document.querySelector('.b-day').click(); document.getElementById('day-name').value = 'Summer picnic'; document.querySelector('#day-icons input[value=\"⭐\"]').checked = true; document.getElementById('day-form').requestSubmit()");
   await run("const c = document.querySelectorAll('.b-cell'); c[7].click(); document.getElementById('b-scroll').blur()");
   await sleep(600);
   await shot('browse.png');
