@@ -46,7 +46,7 @@ Right-click a file or folder (in the lists or the treemap), or use its **⋯** b
 ### 4. Scan a phone
 
 1. Turn on USB debugging and connect the phone ([how](#phones)).
-2. Choose **Phone** at the top right. Your phone and its storage appear; if not, press **Refresh**.
+2. Choose **Phone** at the top right. Your phone and its storage appear by themselves, also when you plug it in later.
 3. Press **Scan phone**.
 
 ![A scanned phone: space by kind at the top, then folders with coloured tags and a treemap](docs/images/phone.png)
@@ -119,7 +119,7 @@ A phone connected both ways shows once and uses USB. Phones are read through adb
 
 | Problem | Try |
 |---|---|
-| "No phone found" | Turn on USB debugging, use a cable that carries data, choose "File transfer" if the phone asks, then press **Refresh** |
+| "No phone found" | Turn on USB debugging, use a cable that carries data and choose "File transfer" if the phone asks; it shows by itself, or press **Refresh** |
 | "The phone has not allowed this PC yet" | Unlock the phone and tap **Allow** on its "Allow USB debugging?" question |
 | A scan says "Incomplete" | The connection dropped part way: check the cable and scan again |
 | Some places could not be read | On a PC, use **Include protected folders**. On a phone, Android keeps them private to their apps |

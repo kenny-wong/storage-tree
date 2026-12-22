@@ -64,6 +64,7 @@ export function initBrowse({ $, h, api, store, toast, showMenu, deleteDialog, sa
     device = d;
     if (!d) {
       turn++;
+      if (folder) folder.scroll = scroll.scrollTop; // back where it was when the phone returns
       folder = null;
       busy('');
       $('b-places').replaceChildren();

@@ -47,18 +47,23 @@ export async function drives() {
   return ok({ drives: await listDrives() });
 }
 
-export async function devices() {
-  const adb = findAdb();
+// The page asks every few seconds, so each connection's serial number is read once while it stays.
+const hardware = new Map(); // adb serial -> ro.serialno
+
+export async function devices(_request, run = runAdb, find = findAdb) {
+  const adb = find();
   if (!adb) return ok({ adb: null, devices: [] });
-  const r = await runAdb(adb, ['devices', '-l'], { timeout: 15_000 });
+  const r = await run(adb, ['devices', '-l'], { timeout: 15_000 });
   if (r.code !== 0) return ok({ adb, devices: [], error: r.stderr.trim() });
   const list = parseDevices(r.stdout);
   // The phone's own serial number tells a USB and a Wi-Fi connection to the same phone apart from two phones.
-  const hw = {};
-  await Promise.all(list.filter((d) => d.state === 'device').map(async (d) => {
-    const s = await runAdb(adb, ['-s', d.serial, 'shell', 'getprop ro.serialno'], { timeout: 8000 });
-    if (s.code === 0 && s.stdout.trim()) hw[d.serial] = s.stdout.trim();
+  const ready = new Set(list.filter((d) => d.state === 'device').map((d) => d.serial));
+  for (const serial of hardware.keys()) if (!ready.has(serial)) hardware.delete(serial);
+  await Promise.all([...ready].filter((serial) => !hardware.has(serial)).map(async (serial) => {
+    const s = await run(adb, ['-s', serial, 'shell', 'getprop ro.serialno'], { timeout: 8000 });
+    if (s.code === 0 && s.stdout.trim()) hardware.set(serial, s.stdout.trim());
   }));
+  const hw = Object.fromEntries(hardware);
   return ok({ adb, devices: mergeDevices(list, hw) });
 }
 

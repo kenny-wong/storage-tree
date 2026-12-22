@@ -3,6 +3,7 @@
 
 import { errorReason, formatBytes, formatCount, formatDate, formatPercent, formatSeconds } from './format.js';
 import { KIND_NAMES, kindOf } from './kinds.js';
+import { devicesSignature, phoneChanged, pickDevice, WATCH_MS } from './device-watch.js';
 import { appDirsSize, isWholeShared, notScanned, phoneUsed } from './phone-gap.js';
 import { describePhoneFolder, findIn, GUIDE, KINDS } from './phone-folders.js';
 import { squarify } from './treemap.js';
@@ -167,45 +168,68 @@ function phoneHelp(kind, extra = '') {
   const steps = {
     'no-adb': ['adb (Android platform-tools) was not found.', [
       'Install it: ', h('code', {}, 'winget install Google.PlatformTools'), ', or set the ', h('code', {}, 'ADB'), ' environment variable to adb.exe.',
-    ], ['Then press Refresh.']],
+    ], ['It is picked up by itself.']],
     none: ['No phone found.', [
       'On the phone: Settings → About phone → tap ', h('b', {}, 'Build number'), ' 7 times.',
     ], ['Settings → System → Developer options → turn on ', h('b', {}, 'USB debugging'), '.'],
-    ['Connect the USB cable, choose "File transfer" if asked, then press Refresh.']],
-    unauthorized: ['The phone has not allowed this PC yet.', ['Unlock the phone and tap ', h('b', {}, 'Allow'), ' on "Allow USB debugging?" (tick "Always allow from this computer").'], ['Then press Refresh.']],
-    offline: ['The phone is offline to adb.', ['Unplug and reconnect the cable, or turn USB debugging off and on again, then press Refresh.']],
+    ['Connect the USB cable and choose "File transfer" if asked. The phone shows here by itself.']],
+    unauthorized: ['The phone has not allowed this PC yet.', ['Unlock the phone and tap ', h('b', {}, 'Allow'), ' on "Allow USB debugging?" (tick "Always allow from this computer").']],
+    offline: ['The phone is offline to adb.', ['Unplug and reconnect the cable, or turn USB debugging off and on again.']],
   }[kind] ?? [extra];
   const [title, ...items] = steps;
   help.replaceChildren(...[h('b', {}, title), extra && kind !== 'other' ? h('div', {}, extra) : null, items.length ? h('ol', {}, items.map((i) => h('li', {}, i))) : null].filter(Boolean));
 }
 
-async function loadDevices() {
+let deviceTurn = 0; // the newest look for phones; older answers are dropped
+let deviceLooking = false;
+let devicesSaid = null; // what the list says now
+let chosen = null; // the phone shown
+
+/** Reads the phone list. `quiet` is the look made by itself: it changes nothing unless the phones did. */
+async function loadDevices({ quiet = false } = {}) {
   const sel = $('device');
-  const prev = sel.value;
-  sel.replaceChildren(h('option', { value: '' }, 'Looking for phones…'));
+  const turn = ++deviceTurn;
+  deviceLooking = true;
+  if (!quiet) sel.replaceChildren(h('option', { value: '' }, 'Looking for phones…'));
   try {
-    const { adb, devices, error } = await api('/api/devices');
-    state.devices = devices;
-    if (!adb) {
-      sel.replaceChildren(h('option', { value: '' }, 'adb not found'));
-      phoneHelp('no-adb');
-      if (state.mode === 'browse') browse.setDevice(null);
-      return;
-    }
-    if (!devices.length) {
-      sel.replaceChildren(h('option', { value: '' }, 'No phone connected'));
-      phoneHelp('none', error);
-      $('phone-summary').hidden = true;
-      if (state.mode === 'browse') browse.setDevice(null);
-      return;
-    }
-    sel.replaceChildren(...devices.map((d) => h('option', { value: d.serial }, deviceLabel(d))));
-    if (devices.some((d) => d.serial === prev)) sel.value = prev;
-    onDeviceChange();
+    const found = await api('/api/devices');
+    if (turn !== deviceTurn || (quiet && found.error)) return;
+    const says = devicesSignature(found);
+    if (quiet && says === devicesSaid) return;
+    devicesSaid = says;
+    showDevices(found, quiet);
   } catch (err) {
+    if (turn !== deviceTurn || quiet) return;
+    devicesSaid = null;
     sel.replaceChildren(h('option', { value: '' }, 'Error'));
     phoneHelp('other', err.message);
+  } finally {
+    if (turn === deviceTurn) deviceLooking = false;
   }
+}
+
+function showDevices({ adb, devices, error }, quiet) {
+  const sel = $('device');
+  const before = chosen;
+  state.devices = devices;
+  chosen = pickDevice(devices, before);
+  if (quiet && phoneChanged(before, chosen)) closeMenu(); // its items may be gone
+  if ($('wifi-dialog').open) renderWifiConnected();
+  if (!adb || !devices.length) {
+    sel.replaceChildren(h('option', { value: '' }, adb ? 'No phone connected' : 'adb not found'));
+    phoneHelp(adb ? 'none' : 'no-adb', error);
+    $('phone-summary').hidden = true;
+    if (state.mode === 'browse') browse.setDevice(null);
+    return;
+  }
+  sel.replaceChildren(...devices.map((d) => h('option', { value: d.serial }, deviceLabel(d))));
+  sel.value = chosen.serial;
+  if (!quiet || phoneChanged(before, chosen)) onDeviceChange();
+}
+
+/** A phone plugged in, unplugged or allowed shows by itself while a phone tab is in view. */
+function watchDevices() {
+  if (state.mode !== 'local' && !document.hidden && !deviceLooking) loadDevices({ quiet: true });
 }
 
 function currentDevice() {
@@ -215,6 +239,7 @@ function currentDevice() {
 async function onDeviceChange() {
   const d = currentDevice();
   if (!d) return;
+  chosen = d;
   if (d.state !== 'device') {
     phoneHelp(d.state === 'unauthorized' ? 'unauthorized' : 'offline');
     $('phone-summary').hidden = true;
@@ -1344,7 +1369,10 @@ function init() {
   $('auto-admin').checked = store.get(AUTO_ADMIN_KEY) !== '0';
   $('auto-admin').addEventListener('change', (e) => store.set(AUTO_ADMIN_KEY, e.target.checked ? '1' : '0'));
   $('phone-form').addEventListener('submit', (e) => { e.preventDefault(); scanPhone(); });
-  $('refresh-devices').addEventListener('click', loadDevices);
+  $('refresh-devices').addEventListener('click', () => loadDevices());
+  setInterval(watchDevices, WATCH_MS);
+  window.addEventListener('focus', watchDevices);
+  document.addEventListener('visibilitychange', watchDevices);
   $('device').addEventListener('change', onDeviceChange);
   for (const b of document.querySelectorAll('.tabs button[data-tab]')) b.addEventListener('click', () => setTab(b.dataset.tab));
   $('map').addEventListener('mousemove', onMapMove);
