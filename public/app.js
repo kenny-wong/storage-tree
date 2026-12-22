@@ -7,6 +7,7 @@ import { appDirsSize, isWholeShared, notScanned, phoneUsed } from './phone-gap.j
 import { describePhoneFolder, findIn, GUIDE, KINDS } from './phone-folders.js';
 import { squarify } from './treemap.js';
 import { initBrowse } from './browse.js';
+import { followDrive, letterOf } from './pc-drives.js';
 import { initUpdate } from './update.js';
 
 const $ = (id) => document.getElementById(id);
@@ -14,6 +15,7 @@ const MODE_KEY = 'storage-tree:mode:v1';
 const LOCAL_PATH_KEY = 'storage-tree:local-path:v1';
 const PHONE_PATH_KEY = 'storage-tree:phone-path:v1';
 const SAVE_DEST_KEY = 'storage-tree:save-dest:v1';
+const SAVE_VOL_KEY = 'storage-tree:save-vol:v1'; // the serial number of that folder's drive
 const WIFI_ADDRESS_KEY = 'storage-tree:wifi-address:v1';
 const AUTO_ADMIN_KEY = 'storage-tree:auto-admin:v1'; // '1' or '0'; on unless turned off
 const TREE_SORT_KEY = 'storage-tree:tree-sort:v1'; // { by: size|date|name|count, desc }
@@ -136,10 +138,15 @@ function setMode(mode) {
   if (mode !== 'local') loadDevices();
 }
 
+let drivesShown = null; // what the cards say, so an unchanged list isn't redrawn under the pointer
+
 async function loadDrives() {
   const box = $('drives');
   try {
     const { drives } = await api('/api/drives');
+    const says = drives.map((d) => `${d.path} ${formatBytes(d.free)} ${formatBytes(d.total)}`).join('|');
+    if (says === drivesShown) return;
+    drivesShown = says;
     box.replaceChildren(...drives.map((d) => {
       const used = d.total != null ? d.total - d.free : null;
       return h('button', { type: 'button', class: 'drive', title: `Scan ${d.path}`, onclick: () => { $('local-path').value = d.path; scanLocal(); } },
@@ -148,6 +155,7 @@ async function loadDrives() {
         h('small', {}, d.total != null ? `${formatBytes(d.free)} free of ${formatBytes(d.total)}` : 'Not ready'));
     }));
   } catch (err) {
+    drivesShown = null;
     box.replaceChildren(h('span', { class: 'muted' }, `Drives: ${err.message}`));
   }
 }
@@ -958,6 +966,9 @@ function openSave(item) {
   });
 }
 
+/** This PC's drives now ([] when they can't be read). */
+const drivesNow = () => api('/api/pc-places').then((r) => r.drives ?? [], () => []);
+
 let saveAsk = 0; // which opening of the Save dialog a folder window belongs to
 
 /** Windows' folder window: what is chosen there goes into the Save dialog, if that is still waiting for it. */
@@ -966,7 +977,6 @@ async function chooseDest(note) {
   const waiting = () => ask === saveAsk && $('save-dialog').open && !$('save-ok').disabled;
   const button = $('save-browse');
   button.disabled = true;
-  $('save-error').hidden = true;
   let chosen = null;
   try {
     chosen = (await api('/api/pc-places/pick', { method: 'POST', body: JSON.stringify({ start: $('save-dest').value.trim() }) })).path;
@@ -979,6 +989,7 @@ async function chooseDest(note) {
   if (!waiting()) return;
   button.disabled = false;
   if (chosen) {
+    $('save-error').hidden = true;
     $('save-dest').value = chosen;
     note();
   }
@@ -986,21 +997,24 @@ async function chooseDest(note) {
 }
 
 /** Asks where to save, with Windows' folder window open over it; `start(dest)` starts the copy and gives its task. `name` is null when several items are saved. `move`: the words of a move. */
-function saveDialog({ path, what, name, isDir, start, move = false }) {
+async function saveDialog({ path, what, name, isDir, start, move = false }) {
   const dlg = $('save-dialog');
+  const last = store.get(SAVE_DEST_KEY);
+  const was = last ? followDrive(last, store.get(SAVE_VOL_KEY), await drivesNow()) : null;
   $('save-title').textContent = move ? 'Move to this PC' : 'Save to this PC';
   $('save-ok').textContent = move ? 'Move' : 'Save';
   $('save-path').textContent = path;
   $('save-what').textContent = what;
   const dest = $('save-dest');
-  dest.value = store.get(SAVE_DEST_KEY) || state.info.downloads || '';
+  dest.value = (was && !was.missing ? was.path : state.info.downloads) || '';
   const note = () => {
     const d = dest.value.trim().replace(/[\\/]+$/, '');
     $('save-note').textContent = d ? `${name == null ? `Saved in ${d}` : `${isDir ? 'Saved as the folder' : 'Saved as'} ${d}\\${dragName(name)}`}. Files already there with the same size are skipped; other files of the same name are kept and the new one saved as “name (2)”.${move ? ' Each file is deleted from the phone once it is saved and its size checked; skipped files stay on the phone.' : ''}` : '';
   };
   dest.oninput = note;
   note();
-  $('save-error').hidden = true;
+  $('save-error').textContent = was?.missing ? `The drive with ${was.path} isn’t connected, so another folder is shown.` : '';
+  $('save-error').hidden = !was?.missing;
   $('save-ok').disabled = false;
   saveAsk++;
   $('save-browse').disabled = false;
@@ -1019,6 +1033,7 @@ function saveDialog({ path, what, name, isDir, start, move = false }) {
       const into = dest.value.trim();
       const task = await start(into);
       store.set(SAVE_DEST_KEY, into);
+      store.set(SAVE_VOL_KEY, (await drivesNow()).find((d) => letterOf(d.path) === letterOf(into))?.serial ?? '');
       document.dispatchEvent(new CustomEvent('storage-tree:save-dest'));
       dlg.close();
       addTask(task);
@@ -1369,6 +1384,10 @@ function init() {
   $('phone-path').value = store.get(PHONE_PATH_KEY) ?? '/storage/emulated/0';
   renderLegend();
   loadDrives();
+  const drivesAgain = () => { if (!document.hidden && !$('source-local').hidden) loadDrives(); };
+  setInterval(drivesAgain, 5000);
+  window.addEventListener('focus', drivesAgain);
+  $('mode-local').addEventListener('click', drivesAgain);
   setMode(['phone', 'browse'].includes(store.get(MODE_KEY)) ? store.get(MODE_KEY) : 'local');
 }
 

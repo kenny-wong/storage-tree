@@ -5,9 +5,11 @@
 
 import { arrange, canOpen, canPlay, canView, countText, crumbsOf, extOf, formatLength, formatWhen, hasPreview, kindOfEntry, select, typeName, unpackPreviews, windowOf } from './browse-list.js';
 import { formatBytes, formatCount } from './format.js';
+import { driveLabel, followDrive } from './pc-drives.js';
 
 const SETTINGS_KEY = 'storage-tree:browse:v1';
 const SAVE_DEST_KEY = 'storage-tree:save-dest:v1'; // the Save dialog's folder, kept by app.js
+const SAVE_VOL_KEY = 'storage-tree:save-vol:v1'; // and its drive's serial number
 const HOME = '/storage/emulated/0/DCIM/Camera';
 const VIEWS = { large: { w: 204, h: 206 }, medium: { w: 132, h: 142 }, list: { w: 300, h: 34 }, details: { w: Infinity, h: 36 } };
 const BATCH = 32; // previews in one request
@@ -522,27 +524,43 @@ export function initBrowse({ $, h, api, store, toast, showMenu, deleteDialog, sa
   const OURS = 'application/x-storage-tree'; // marks a drag of this list's own items
   const PC_HINT = $('b-pc-hint').textContent;
   let pcList = []; // [{ label, path }] from the server
+  let pcDisks = []; // [{ path, name, serial, type, total, free }]
+  let pcShown = ''; // what the list says, so an unchanged one isn't redrawn under the pointer
   let dragged = null; // { at: listing, items } while phone items are dragged
 
   async function loadPc() {
     try {
-      pcList = (await api('/api/pc-places')).places;
-    } catch { pcList = []; }
+      const r = await api('/api/pc-places');
+      pcList = r.places;
+      pcDisks = r.drives ?? [];
+    } catch { return; } // keep what is shown
     renderPc();
   }
 
-  /** The PC folders, with the folder last saved into first when it isn't one of them. */
+  /** The folder last saved into (when it is none of the others), the drives, then the usual folders. */
   function renderPc() {
-    const last = store.get(SAVE_DEST_KEY)?.trim().replace(/[\\/]+$/, '');
-    const list = [...pcList];
-    if (last && !list.some((p) => p.path.toLowerCase() === last.toLowerCase())) list.unshift({ label: last.split(/[\\/]/).filter(Boolean).pop() ?? last, path: last, last: true });
-    $('b-pc').hidden = !list.length;
-    $('b-pc-list').replaceChildren(...list.map(pcButton));
+    const bare = (p) => p.replace(/[\\/]+$/, '').toLowerCase();
+    const last = [];
+    const disks = pcDisks.map((d) => ({ label: driveLabel(d), path: d.path, note: `${formatBytes(d.free)} free` }));
+    const saved = store.get(SAVE_DEST_KEY)?.trim().replace(/[\\/]+$/, '');
+    if (saved) {
+      const at = followDrive(saved, store.get(SAVE_VOL_KEY), pcDisks);
+      if (at.missing || ![...pcList, ...disks].some((p) => bare(p.path) === bare(at.path))) {
+        last.push({ label: at.path.split(/[\\/]/).filter(Boolean).pop() ?? at.path, path: at.path, note: at.missing ? 'not connected' : 'last used', missing: at.missing });
+      }
+    }
+    const says = JSON.stringify([last, disks, pcList]);
+    if (says === pcShown) return;
+    pcShown = says;
+    $('b-pc').hidden = !last.length && !disks.length && !pcList.length;
+    const group = (title, items) => (items.length ? [h('h4', {}, title), ...items.map(pcButton)] : []);
+    $('b-pc-list').replaceChildren(...last.map(pcButton), ...group('Drives', disks), ...group('Folders', pcList));
   }
 
   function pcButton(p) {
-    const b = h('button', { type: 'button', title: `${p.path}\nClick for choices, or drop phone files here (hold Shift to move them)`, onclick: (ev) => pcMenu(ev, p) },
-      p.label, p.last ? h('small', {}, 'last used') : null);
+    const b = h('button', { type: 'button', disabled: p.missing, title: p.missing ? `${p.path}\nIts drive isn’t connected` : `${p.path}\nClick for choices, or drop phone files here (hold Shift to move them)`, onclick: (ev) => pcMenu(ev, p) },
+      p.label, p.note ? h('small', {}, p.note) : null);
+    if (p.missing) return b;
     b.addEventListener('dragover', (ev) => {
       if (!dragged) return;
       ev.preventDefault();
@@ -582,7 +600,11 @@ export function initBrowse({ $, h, api, store, toast, showMenu, deleteDialog, sa
     }
   }
 
-  document.addEventListener('storage-tree:save-dest', renderPc); // "last used" under This PC
+  document.addEventListener('storage-tree:save-dest', loadPc); // "last used" under This PC
+  // Drives come and go (and change letters): look again while the tab is in view.
+  const pcAgain = () => { if (!document.hidden && !$('browse').hidden) loadPc(); };
+  setInterval(pcAgain, 5000);
+  window.addEventListener('focus', pcAgain);
 
   // A finished move changed the phone: read the open folder again.
   document.addEventListener('storage-tree:task-end', (ev) => {
@@ -792,6 +814,7 @@ export function initBrowse({ $, h, api, store, toast, showMenu, deleteDialog, sa
       ev.dataTransfer.setData('DownloadURL', `application/octet-stream:${dragName(e.name)}:${url}`);
     }
     renderPc();
+    loadPc(); // a drive plugged in just now
     $('b-side').classList.add('dragging');
     $('b-pc-hint').textContent = `${one ? 'Drop on a folder here, or into Explorer.' : `Drop ${items.length === 1 ? 'it' : `these ${formatCount(items.length)}`} on a folder here.`} Hold Shift to move instead of copy.`;
   });

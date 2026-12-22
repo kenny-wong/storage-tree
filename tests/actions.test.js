@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join, sep } from 'node:path';
 import { findAdb, hostPortParam, mergeDevices, parseConnect, parseMdns, parsePair, transportOf } from '../lib/adb.js';
 import { createTree, largestFiles } from '../lib/tree.js';
-import { adbPath, claimTarget, copyOne, heldNames, partOf, pathKey, pullError, pullPlan, pullToPc, safeName, targetFor } from '../lib/pull.js';
+import { adbPath, claimTarget, copyOne, heldNames, makeDir, partOf, pathKey, pullError, pullPlan, pullToPc, safeName, targetFor } from '../lib/pull.js';
 import { removeOnPhone } from '../lib/remove.js';
 import { startScan } from '../lib/scans.js';
 import { cancelTask, dismissTask, getTask, startTask, taskStatus } from '../lib/tasks.js';
@@ -743,5 +743,19 @@ test('the file route streams one phone file with its length', async () => {
     assert.equal(scans.file({ params: { id: String(scan.id) }, query: new URLSearchParams({ dir: '0', name: 'nope' }) }).status, 404);
   } finally {
     Object.assign(scans.deps, saved);
+  }
+});
+
+test('a drive’s root can be copied to, though Windows will not "make" it', { skip: process.platform !== 'win32' }, async () => {
+  await makeDir(`${process.env.SystemDrive}\\`); // it exists, so nothing is made
+  const dir = mkdtempSync(join(tmpdir(), 'st-mk-'));
+  try {
+    await makeDir(join(dir, 'a', 'b'));
+    assert.ok(statSync(join(dir, 'a', 'b')).isDirectory());
+    writeFileSync(join(dir, 'file'), 'x');
+    await assert.rejects(makeDir(join(dir, 'file'))); // a file is not a folder
+    await assert.rejects(makeDir(join(dir, 'file', 'under')));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });

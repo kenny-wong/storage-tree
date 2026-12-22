@@ -176,6 +176,12 @@ const server = createServer((req, res) => {
   if (path === '/api/devices') return json({ adb: 'adb.exe', devices: [PHONE] });
   if (/^\/api\/devices\/[^/]+\/storage$/.test(path)) return json(phoneStorage());
   if (path === '/api/pc-places/pick') return json({ path: null }); // no real folder window while taking pictures
+  if (path === '/api/pc-places') { // made-up folders and drives, never this PC's
+    return json({
+      places: ['Downloads', 'Pictures', 'Videos', 'Desktop', 'Documents', 'Music'].map((label) => ({ label, path: `C:\\Users\\Sam\\${label}` })),
+      drives: [{ path: 'C:\\', name: 'Windows', serial: '1', type: 'fixed', total: 1000 * GB, free: 612 * GB }, { path: 'E:\\', name: 'Holiday SSD', serial: '2', type: 'fixed', total: 2000 * GB, free: 1480 * GB }],
+    });
+  }
   if (path === '/api/browse/places') return json({ places: [['Internal storage', ''], ['Camera', '/DCIM/Camera'], ['DCIM', '/DCIM'], ['Screenshots', '/DCIM/Screenshots'], ['Pictures', '/Pictures'], ['Movies', '/Movies'], ['Download', '/Download'], ['Music', '/Music']].map(([label, p]) => ({ label, path: `/storage/emulated/0${p}` })) });
   if (path === '/api/browse') return json({ id: 1, path: BROWSE, entries: browseEntries });
   if (path === '/api/browse/1/media') return json({ media: browseMedia });

@@ -4,15 +4,17 @@ import { findAdb, hostPortParam, mergeDevices, parseConnect, parseDevices, parse
 import { listDrives } from '../lib/scan-local.js';
 import { fail, ok } from '../lib/http.js';
 import { pcPlaces } from '../lib/pc-places.js';
+import { pcDrives } from '../lib/drives.js';
 import { chooseFolder } from '../lib/pick-folder.js';
 import { spawn } from 'node:child_process';
 import { statSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { localPath } from './scans.js';
 
-/** This PC's usual folders (Downloads, Pictures, …), drop targets for phone files. */
+/** This PC's usual folders (Downloads, Pictures, …) and its drives as they are now, drop targets for phone files. */
 export async function pcFolders() {
-  return ok({ places: await pcPlaces() });
+  const [places, drives] = await Promise.all([pcPlaces(), pcDrives()]);
+  return ok({ places, drives });
 }
 
 const isFolder = (path) => {

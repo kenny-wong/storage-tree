@@ -18,7 +18,7 @@ import { getTask, startTask, taskStatus } from '../lib/tasks.js';
 import { extOf } from '../lib/tree.js';
 import { canOpen, VIDEO_TYPES } from '../public/browse-list.js';
 import { formatBytes, formatCount } from '../public/format.js';
-import { existingAncestor, localPath } from './scans.js';
+import { existingAncestor, localPath, noDrive } from './scans.js';
 
 /** What the routes use to reach the phone and Windows; tests swap in stand-ins. */
 export const deps = { findAdb, run: runAdb, spawnAdb: spawn, adbBytes, statfs, removeManyOnPhone, removeEmptyDirsOnPhone, openFile, createPush };
@@ -300,6 +300,8 @@ export async function pull({ params, body }) {
   const dest = localPath(body?.dest);
   if (!dest) return fail(400, 'bad-dest', 'Give a full folder path on this PC, such as C:\\Users\\you\\Downloads.');
   if (existsSync(dest) && !statSync(dest).isDirectory()) return fail(400, 'bad-dest', `${dest} is a file, not a folder.`);
+  const gone = noDrive(dest);
+  if (gone) return gone;
   let plan;
   try {
     plan = await planOf(l, items, deps);

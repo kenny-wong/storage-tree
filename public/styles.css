@@ -400,14 +400,17 @@ main { flex: 1; display: flex; flex-direction: column; min-height: 0; padding: 1
 .b-group .field select { min-width: 0; }
 .b-check { display: flex; align-items: center; gap: 6px; color: var(--muted); cursor: pointer; }
 .b-check input { margin: 0; }
-.b-panes { flex: 1; min-height: 0; display: grid; grid-template-columns: 178px minmax(0, 1fr); gap: 12px; }
+.b-panes { flex: 1; min-height: 0; display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 12px; }
 .b-side { display: flex; flex-direction: column; gap: 8px; padding: 8px; overflow: hidden; min-height: 0; }
 .b-places { display: flex; flex-direction: column; gap: 2px; }
 #b-places { flex: 1 1 auto; min-height: 60px; overflow: auto; }
 .b-pc { flex: none; border-top: 1px solid var(--line); padding-top: 8px; }
 .b-pc h3 { margin: 0 10px 4px; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
 .b-pc #b-pc-list { display: flex; flex-direction: column; gap: 2px; }
-.b-places.b-pc button { display: flex; align-items: baseline; gap: 6px; padding: 5px 10px; border: 1px dashed transparent; }
+.b-pc h4 { margin: 6px 10px 0; font-size: 11px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+.b-side .b-pc { flex: 0 1 auto; min-height: 140px; max-height: 56%; overflow-y: auto; }
+.b-pc button:disabled { opacity: 0.55; cursor: default; }
+.b-places.b-pc button { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 6px; padding: 3px 10px; border: 1px dashed transparent; }
 .b-pc button small { color: var(--muted); font-size: 11px; white-space: nowrap; }
 .b-pc-hint { margin: 4px 10px 0; font-size: 12px; line-height: 1.35; color: var(--muted); }
 .b-side.dragging .b-pc button { border-color: var(--accent); background: color-mix(in srgb, var(--accent-soft) 45%, transparent); }
@@ -463,6 +466,9 @@ main { flex: 1; display: flex; flex-direction: column; min-height: 0; padding: 1
   .b-places button { white-space: nowrap; }
   .b-pc { border-top: 0; border-left: 1px solid var(--line); padding: 0 0 0 6px; display: flex; align-items: center; gap: 4px; }
   .b-pc h3 { margin: 0 4px; white-space: nowrap; }
+  .b-side .b-pc { flex: none; min-height: 0; max-height: none; overflow: visible; }
+  .b-pc h4 { margin: 0 4px; }
+  .b-places.b-pc button { flex-wrap: nowrap; white-space: nowrap; }
   .b-pc button small, .b-pc-hint { display: none; }
 }
 

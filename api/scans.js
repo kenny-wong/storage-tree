@@ -2,7 +2,7 @@
 
 import { existsSync, statSync } from 'node:fs';
 import { lstat, statfs } from 'node:fs/promises';
-import { dirname, isAbsolute, join, resolve, sep } from 'node:path';
+import { dirname, isAbsolute, join, parse, resolve, sep } from 'node:path';
 import { spawn } from 'node:child_process';
 import { findAdb, phonePath, serialParam, shQuote } from '../lib/adb.js';
 import { fail, idParam, ok } from '../lib/http.js';
@@ -209,6 +209,11 @@ export function existingAncestor(path) {
   return p;
 }
 
+/** An answer saying the drive (or network share) `dest` is on isn't there, or null. */
+export function noDrive(dest) {
+  return existingAncestor(dest) ? null : fail(400, 'no-drive', `${parse(dest).root} isn’t there. Is the drive still plugged in?`);
+}
+
 /** Copies a phone file or folder the scan found into a folder on this PC, as a background task. */
 export async function pull({ params, body }) {
   const [scan, err] = finishedScan(params);
@@ -219,6 +224,8 @@ export async function pull({ params, body }) {
   const dest = localPath(body?.dest);
   if (!dest) return fail(400, 'bad-dest', 'Give a full folder path on this PC, such as C:\\Users\\you\\Downloads.');
   if (existsSync(dest) && !statSync(dest).isDirectory()) return fail(400, 'bad-dest', `${dest} is a file, not a folder.`);
+  const gone = noDrive(dest);
+  if (gone) return gone;
   const adb = deps.findAdb();
   if (!adb) return fail(400, 'no-adb', 'adb was not found.');
   const plan = pullPlan(scan.tree, d, file);
