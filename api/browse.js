@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { findAdb, parseDf, phonePath, runAdb, serialParam, shQuote } from '../lib/adb.js';
 import { canonical, childPath, getListing, keepListing, listFolder, mediaOf, parsePlaces, pick, placesCommand, planOf } from '../lib/browse.js';
 import { browseDir, openedPlace, readList, readThumb, saveList, tidyLists, tidyOpened, tidyThumbs, writeThumb } from '../lib/browse-store.js';
-import { fail, idParam, ok } from '../lib/http.js';
+import { fail, idParam, lastModified, ok } from '../lib/http.js';
 import { adbBytes, IMAGE_TYPES, mediaKind, packPreviews, previews } from '../lib/preview.js';
 import { pullToPc, safeName } from '../lib/pull.js';
 import { createPush, phoneContents, phoneName, pushPlan } from '../lib/push.js';
@@ -206,6 +206,7 @@ export function file({ params, query, headers = {} }) {
         'Cache-Control': 'no-store',
         'X-Content-Type-Options': 'nosniff',
         ...(VIDEO_TYPES[ext] ? { 'Accept-Ranges': 'bytes' } : {}),
+        ...(query.get('download') ? lastModified(e.mtime) : {}),
       };
       if (range === false) {
         res.writeHead(416, { ...head, 'Content-Range': `bytes */${e.size}` }).end();

@@ -13,6 +13,7 @@ import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createUpdater, updatesFolder } from '../lib/app-update.js';
+import { keepDate } from './drag-date.js';
 import { linkAction, windowKey } from './links.js';
 
 const NAME = 'Storage Tree';
@@ -61,6 +62,7 @@ function openWindow(address, runningTasks) {
     if (linkAction(url, origin) === 'browser') shell.openExternal(url);
     return { action: 'deny' };
   });
+  win.webContents.session.on('will-download', (event, item) => keepDate(item));
   win.webContents.on('will-navigate', (event, url) => {
     const action = linkAction(url, origin);
     if (action === 'app') return;

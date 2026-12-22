@@ -482,7 +482,9 @@ test('previews come from this PC the second time; a file is served whole or not 
   };
   const shown = await get({ name: 'cam.jpg' });
   assert.deepEqual([shown.how, shown.res.head['Content-Type'], shown.res.body().length], ['end', 'image/jpeg', cam.length]);
-  assert.match((await get({ name: 'cam.jpg', download: '1' })).res.head['Content-Disposition'], /^attachment/);
+  const dragged = (await get({ name: 'cam.jpg', download: '1' })).res.head;
+  assert.match(dragged['Content-Disposition'], /^attachment/);
+  assert.equal(Date.parse(dragged['Last-Modified']), 1000 * 1000); // the phone's date
   browse.deps.spawnAdb = cat(Buffer.from('12'));
   const short = await get({ name: 'x.html' });
   assert.deepEqual([short.how, short.res.head['Content-Type']], ['cut', 'application/octet-stream']); // never served as a page

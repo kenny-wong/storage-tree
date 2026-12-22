@@ -5,7 +5,7 @@ import { lstat, statfs } from 'node:fs/promises';
 import { dirname, isAbsolute, join, parse, resolve, sep } from 'node:path';
 import { spawn } from 'node:child_process';
 import { findAdb, phonePath, serialParam, shQuote } from '../lib/adb.js';
-import { fail, idParam, ok } from '../lib/http.js';
+import { fail, idParam, lastModified, ok } from '../lib/http.js';
 import { formatBytes } from '../public/format.js';
 import { pullPlan, pullToPc } from '../lib/pull.js';
 import { recycle, removeOnPhone } from '../lib/remove.js';
@@ -257,7 +257,7 @@ export function file({ params, query }) {
   if (!name) return fail(400, 'no-file', 'Name a file.');
   const adb = deps.findAdb();
   if (!adb) return fail(400, 'no-adb', 'adb was not found.');
-  const { size } = d.files.find((f) => f.name === name);
+  const { size, mtime } = d.files.find((f) => f.name === name);
   const remote = scan.tree.pathOf(d, name);
   return {
     raw(res) {
@@ -266,6 +266,7 @@ export function file({ params, query }) {
         'Content-Type': 'application/octet-stream',
         'Content-Length': String(size), // a short transfer then fails in the browser instead of leaving a cut-off file
         'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(name)}`,
+        ...lastModified(mtime),
         'Cache-Control': 'no-store',
         'X-Content-Type-Options': 'nosniff',
       });

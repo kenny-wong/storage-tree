@@ -739,6 +739,7 @@ test('the file route streams one phone file with its length', async () => {
     await new Promise((r) => res.on('end', r));
     assert.equal(res.status, 200);
     assert.equal(res.headers['Content-Length'], '7000');
+    assert.equal(res.headers['Last-Modified'], 'Thu, 01 Jan 1970 00:01:40 GMT'); // the phone's date
     assert.equal(Buffer.concat(chunks).length, 7000);
     assert.equal(scans.file({ params: { id: String(scan.id) }, query: new URLSearchParams({ dir: '0', name: 'nope' }) }).status, 404);
   } finally {
