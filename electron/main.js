@@ -13,6 +13,7 @@ import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createUpdater, updatesFolder } from '../lib/app-update.js';
+import { createDragCopies } from './drag-copies.js';
 import { keepDate } from './drag-date.js';
 import { linkAction, windowKey } from './links.js';
 
@@ -48,7 +49,7 @@ function freePort(port, tries = 20) {
   });
 }
 
-function openWindow(address, runningTasks) {
+function openWindow(address, runningTasks, dragCopies) {
   const origin = new URL(address).origin;
   win = new BrowserWindow({
     width: 1400,
@@ -62,7 +63,10 @@ function openWindow(address, runningTasks) {
     if (linkAction(url, origin) === 'browser') shell.openExternal(url);
     return { action: 'deny' };
   });
-  win.webContents.session.on('will-download', (event, item) => keepDate(item));
+  win.webContents.session.on('will-download', (event, item) => {
+    keepDate(item);
+    dragCopies.watch(item);
+  });
   win.webContents.on('will-navigate', (event, url) => {
     const action = linkAction(url, origin);
     if (action === 'app') return;
@@ -120,9 +124,14 @@ async function start() {
       },
     });
   }
+  // Dragging into Explorer leaves copies in the temp folder: cleared now, every 5 minutes and on closing.
+  const dragCopies = createDragCopies({ ledger: join(app.getPath('userData'), 'drag-copies.json') });
+  dragCopies.sweep();
+  setInterval(dragCopies.sweep, 5 * 60_000);
+  app.on('will-quit', dragCopies.sweep);
   const port = await freePort(PORT);
   const server = createApp({ port });
-  server.listen(port, '127.0.0.1', () => openWindow(`http://127.0.0.1:${port}/`, runningTasks));
+  server.listen(port, '127.0.0.1', () => openWindow(`http://127.0.0.1:${port}/`, runningTasks, dragCopies));
 }
 
 if (!app.requestSingleInstanceLock()) {
