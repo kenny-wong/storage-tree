@@ -136,7 +136,7 @@ npm run dev    # the same without opening Chrome, restarting when files change
 npm test       # unit tests (Node's built-in test runner)
 npm install    # once, before the two below
 npm run app    # the desktop (Electron) version from the source, on port 8852
-npm run dist   # the Windows installer in dist/ (draws the icon, copies this PC's adb), offered to the installed app
+npm run dist   # the Windows installer in dist/ (draws the icon, copies this PC's adb), offered to the installed app; older installers in dist/ are deleted
 
 npm run release          # builds and checks a release, sends nothing
 npm run release:publish  # the same, then publishes it on GitHub

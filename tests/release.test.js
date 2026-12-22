@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { compareFiles, github, isVersion, privateLines, releaseNotes, sha256, wordList } from '../scripts/release-lib.mjs';
+import { compareFiles, github, isVersion, oldSetupFiles, privateLines, releaseNotes, sha256, wordList } from '../scripts/release-lib.mjs';
 
 test('release notes: what is new first, then install, hash and adb version', () => {
   const n = releaseNotes({ version: '1.8.0', whatsNew: '\nNew things.\n\n', hash: 'abc123', adb: '37.0.1' });
@@ -9,6 +9,15 @@ test('release notes: what is new first, then install, hash and adb version', () 
   assert.match(n, /SHA-256: `abc123`/);
   assert.match(n, /Platform-Tools 37\.0\.1\./);
   assert.match(releaseNotes({ version: '1.8.0', whatsNew: 'x', hash: 'h', adb: null }), /Platform-Tools\. Its/);
+});
+
+test('a new build makes the other versions’ setup files old, and nothing else', () => {
+  const names = [
+    'Storage-Tree-Setup-1.9.0.exe', 'Storage-Tree-Setup-1.9.0.exe.blockmap',
+    'Storage-Tree-Setup-1.10.0.exe', 'Storage-Tree-Setup-1.10.0.exe.blockmap',
+    'Storage-Tree-Setup-2.0.0.exe', 'release-notes-1.9.0.md', 'builder-debug.yml', 'win-unpacked', 'other-1.9.0.exe',
+  ];
+  assert.deepEqual(oldSetupFiles(names, '1.10.0'), ['Storage-Tree-Setup-1.9.0.exe', 'Storage-Tree-Setup-1.9.0.exe.blockmap', 'Storage-Tree-Setup-2.0.0.exe']);
 });
 
 test('versions are x.y.z', () => {

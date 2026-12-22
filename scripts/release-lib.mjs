@@ -8,6 +8,13 @@ export const REPO = 'kenny-wong/storage-tree';
 export const setupName = (version) => `Storage-Tree-Setup-${version}.exe`;
 export const sha256 = (data) => createHash('sha256').update(data).digest('hex');
 
+const SETUP_FILE = /^Storage-Tree-Setup-(\d+\.\d+\.\d+)\.exe(?:\.blockmap)?$/;
+/** Of the file names in dist/, the installers and blockmaps of versions other than `version`. */
+export const oldSetupFiles = (names, version) => names.filter((n) => {
+  const m = SETUP_FILE.exec(n);
+  return m !== null && m[1] !== version;
+});
+
 /** x.y.z only. */
 export const isVersion = (v) => /^\d+\.\d+\.\d+$/.test(v ?? '');
 
