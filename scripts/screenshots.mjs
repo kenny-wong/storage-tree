@@ -175,6 +175,7 @@ const server = createServer((req, res) => {
   if (path === '/api/drives') return json({ drives: [{ path: 'C:\\', total: 1000 * GB, free: 612 * GB }, { path: 'D:\\', total: 500 * GB, free: 500 * GB - (pcSize || 430 * GB) - 2 * GB }, { path: 'E:\\', total: 2000 * GB, free: 1480 * GB }] });
   if (path === '/api/devices') return json({ adb: 'adb.exe', devices: [PHONE] });
   if (/^\/api\/devices\/[^/]+\/storage$/.test(path)) return json(phoneStorage());
+  if (path === '/api/pc-places/pick') return json({ path: null }); // no real folder window while taking pictures
   if (path === '/api/browse/places') return json({ places: [['Internal storage', ''], ['Camera', '/DCIM/Camera'], ['DCIM', '/DCIM'], ['Screenshots', '/DCIM/Screenshots'], ['Pictures', '/Pictures'], ['Movies', '/Movies'], ['Download', '/Download'], ['Music', '/Music']].map(([label, p]) => ({ label, path: `/storage/emulated/0${p}` })) });
   if (path === '/api/browse') return json({ id: 1, path: BROWSE, entries: browseEntries });
   if (path === '/api/browse/1/media') return json({ media: browseMedia });

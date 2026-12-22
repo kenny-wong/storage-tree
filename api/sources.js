@@ -4,8 +4,10 @@ import { findAdb, hostPortParam, mergeDevices, parseConnect, parseDevices, parse
 import { listDrives } from '../lib/scan-local.js';
 import { fail, ok } from '../lib/http.js';
 import { pcPlaces } from '../lib/pc-places.js';
+import { chooseFolder } from '../lib/pick-folder.js';
 import { spawn } from 'node:child_process';
 import { statSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { localPath } from './scans.js';
 
 /** This PC's usual folders (Downloads, Pictures, …), drop targets for phone files. */
@@ -13,12 +15,28 @@ export async function pcFolders() {
   return ok({ places: await pcPlaces() });
 }
 
+const isFolder = (path) => {
+  try { return Boolean(path) && statSync(path).isDirectory(); } catch { return false; }
+};
+
+/** Windows' folder window, for choosing where phone files go; `path` is null when it was cancelled. */
+export async function pickFolder({ body }) {
+  // It starts in the folder the page shows, or the nearest one above that exists.
+  let start = localPath(body?.start);
+  while (start && !isFolder(start)) start = dirname(start) === start ? null : dirname(start);
+  try {
+    const r = await chooseFolder({ start, title: 'Choose a folder on this PC' });
+    if (r.busy) return fail(409, 'picker-open', 'The folder window is already open: choose a folder there, or close it.');
+    return ok({ path: r.path });
+  } catch (err) {
+    return fail(500, 'no-picker', `The folder window couldn’t be opened (${err.message}). Type the folder instead.`);
+  }
+}
+
 /** Opens a folder on this PC in Explorer. Folders only: Explorer would run a program it is given. */
 export function showFolder({ body }) {
   const path = localPath(body?.path);
-  let isDir = false;
-  try { isDir = Boolean(path) && statSync(path).isDirectory(); } catch { /* not there */ }
-  if (!isDir) return fail(404, 'no-folder', `There is no folder ${path ?? ''}.`.trim());
+  if (!isFolder(path)) return fail(404, 'no-folder', `There is no folder ${path ?? ''}.`.trim());
   if (process.platform === 'win32') spawn('explorer.exe', [path], { detached: true, stdio: 'ignore' }).unref();
   return ok({ ok: true, path });
 }

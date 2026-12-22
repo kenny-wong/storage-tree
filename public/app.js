@@ -957,7 +957,34 @@ function openSave(item) {
   });
 }
 
-/** Asks where to save; `start(dest)` starts the copy and gives its task. `name` is null when several items are saved. `move`: the words of a move. */
+let saveAsk = 0; // which opening of the Save dialog a folder window belongs to
+
+/** Windows' folder window: what is chosen there goes into the Save dialog, if that is still waiting for it. */
+async function chooseDest(note) {
+  const ask = saveAsk;
+  const waiting = () => ask === saveAsk && $('save-dialog').open && !$('save-ok').disabled;
+  const button = $('save-browse');
+  button.disabled = true;
+  $('save-error').hidden = true;
+  let chosen = null;
+  try {
+    chosen = (await api('/api/pc-places/pick', { method: 'POST', body: JSON.stringify({ start: $('save-dest').value.trim() }) })).path;
+  } catch (err) {
+    if (waiting()) {
+      $('save-error').textContent = err.message;
+      $('save-error').hidden = false;
+    }
+  }
+  if (!waiting()) return;
+  button.disabled = false;
+  if (chosen) {
+    $('save-dest').value = chosen;
+    note();
+  }
+  (chosen ? $('save-ok') : button).focus();
+}
+
+/** Asks where to save, with Windows' folder window open over it; `start(dest)` starts the copy and gives its task. `name` is null when several items are saved. `move`: the words of a move. */
 function saveDialog({ path, what, name, isDir, start, move = false }) {
   const dlg = $('save-dialog');
   $('save-title').textContent = move ? 'Move to this PC' : 'Save to this PC';
@@ -974,13 +1001,24 @@ function saveDialog({ path, what, name, isDir, start, move = false }) {
   note();
   $('save-error').hidden = true;
   $('save-ok').disabled = false;
+  saveAsk++;
+  $('save-browse').disabled = false;
+  $('save-browse').onclick = () => chooseDest(note);
+  // Enter in the box saves; on its own it would press the form's first button, Cancel.
+  dest.onkeydown = (e) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    dlg.querySelector('form').requestSubmit($('save-ok'));
+  };
   dlg.querySelector('form').onsubmit = async (e) => {
     if (e.submitter?.value !== 'ok') return;
     e.preventDefault();
     $('save-ok').disabled = true;
     try {
-      const task = await start(dest.value.trim());
-      store.set(SAVE_DEST_KEY, dest.value.trim());
+      const into = dest.value.trim();
+      const task = await start(into);
+      store.set(SAVE_DEST_KEY, into);
+      document.dispatchEvent(new CustomEvent('storage-tree:save-dest'));
       dlg.close();
       addTask(task);
     } catch (err) {
@@ -990,7 +1028,7 @@ function saveDialog({ path, what, name, isDir, start, move = false }) {
     }
   };
   dlg.showModal();
-  dest.focus();
+  chooseDest(note);
 }
 
 /* ---------- copies to this PC ---------- */

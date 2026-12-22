@@ -27,6 +27,7 @@ const ROUTES = [
   ['GET', '/api/drives', sources.drives],
   ['GET', '/api/pc-places', sources.pcFolders],
   ['POST', '/api/pc-places/show', sources.showFolder],
+  ['POST', '/api/pc-places/pick', sources.pickFolder],
   ['GET', '/api/devices', sources.devices],
   ['GET', '/api/devices/:serial/storage', sources.storage],
   ['POST', '/api/wireless/pair', sources.pair],

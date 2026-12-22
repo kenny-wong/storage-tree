@@ -91,6 +91,12 @@ async function start() {
   Menu.setApplicationMenu(null);
   const { createApp } = await import('../server.js');
   const { runningTasks } = await import('../lib/tasks.js');
+  const { setFolderPicker } = await import('../lib/pick-folder.js');
+  setFolderPicker(async ({ start, title }) => {
+    const options = { title, defaultPath: start ?? undefined, buttonLabel: 'Choose folder', properties: ['openDirectory', 'createDirectory'] };
+    const r = await (win ? dialog.showOpenDialog(win, options) : dialog.showOpenDialog(options));
+    return r.canceled ? null : r.filePaths[0] ?? null;
+  });
   const port = await freePort(PORT);
   const server = createApp({ port });
   server.listen(port, '127.0.0.1', () => openWindow(`http://127.0.0.1:${port}/`, runningTasks));

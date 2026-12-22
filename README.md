@@ -65,7 +65,8 @@ The tags say what the usual folders hold:
 ### 5. Save phone files to this PC
 
 1. Right-click a phone file or folder, or use its **⋯** button, and choose **Save to PC…**.
-2. Choose the folder on this PC and press **Save**.
+2. Windows' folder window opens: go to the folder on this PC and choose it (or close the window to keep the folder shown). **Browse…** opens it again, and you can also type the folder.
+3. Press **Save**.
 
 <img src="docs/images/save.png" width="572" alt="The Save to this PC window: the phone folder, its size, the folder on this PC, Cancel and Save">
 
@@ -83,7 +84,7 @@ Choose **Browse phone** at the top right. No scan is needed: folders open one at
 
 - **Open:** double-click a folder, picture or video. In the viewer, the arrow keys go to the next or previous one and the wheel zooms a picture. Videos play straight from the phone and can be wound on at once (Space plays and pauses, Shift+arrow keys jump 5 seconds). Documents and other pictures (such as HEIC), and any video this window can't play, open in their usual Windows program, through a copy on this PC; changes you make to such a copy don't go back to the phone.
 - **Look:** **Large**, **Medium**, **List** or **Details** (dates, sizes, dimensions, video lengths). Sort by any of them, show only pictures or videos, or type part of a name.
-- **Select:** Ctrl and Shift clicks, or Ctrl+A. Right-click for **Save to PC…**, **Move to PC…**, **Rename…** (or F2) and **Delete from phone…**.
+- **Select:** Ctrl and Shift clicks, or Ctrl+A. Right-click for **Save to PC…**, **Move to PC…**, **Rename…** (or F2) and **Delete from phone…**. Saving and moving open Windows' folder window to choose where the files go.
 - **Copy or move to this PC by dragging:** drag any selection, folders too, onto a folder under **This PC** at the bottom left (Downloads, Pictures, Videos, Desktop, Documents, Music, and the folder you last saved into). It copies at once; hold **Shift** as you drop to move instead. Clicking one of those folders offers the same for the selected items, and **Open in Explorer**. A single file can also be dragged straight into Explorer.
 - **Move:** each file is deleted from the phone only after it is saved on the PC and its size checked, and folders left empty go too. A file skipped because the PC already has one of that name and size stays on the phone.
 - **Copy to the phone:** drag files or folders from Explorer onto the list, or use **Copy from PC**. They go into the folder that is open. As with saving to the PC, nothing is overwritten: the same file already there is skipped and a different one of the same name is kept, with the new one saved as "name (2)". Copied photos and videos keep their dates and show in the phone's gallery.

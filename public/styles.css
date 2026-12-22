@@ -319,6 +319,7 @@ main { flex: 1; display: flex; flex-direction: column; min-height: 0; padding: 1
 .steps { padding-left: 20px; line-height: 1.5; }
 .steps li { margin-bottom: 10px; }
 .inline-form { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.stack-field .inline-form { margin-top: 0; }
 .inline-form input { flex: 1 1 200px; min-width: 0; }
 .inline-form input[inputmode="numeric"] { flex: 0 1 120px; }
 .wifi-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 4px 0; overflow-wrap: anywhere; }

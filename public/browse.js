@@ -582,6 +582,8 @@ export function initBrowse({ $, h, api, store, toast, showMenu, deleteDialog, sa
     }
   }
 
+  document.addEventListener('storage-tree:save-dest', renderPc); // "last used" under This PC
+
   // A finished move changed the phone: read the open folder again.
   document.addEventListener('storage-tree:task-end', (ev) => {
     if (ev.detail?.kind === 'move' && folder && device && !$('browse').hidden) go(path, { step: false });
