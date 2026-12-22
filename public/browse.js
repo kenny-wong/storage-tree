@@ -3,7 +3,7 @@
 // asked for, many in one request. Folders seen before show at once from
 // memory while the phone is asked again.
 
-import { arrange, canOpen, canPlay, canView, countText, crumbsOf, extOf, formatLength, formatWhen, hasPreview, kindOfEntry, select, typeName, unpackPreviews, windowOf } from './browse-list.js';
+import { arrange, canOpen, canPlay, canView, countText, crumbsOf, extOf, formatLength, formatWhen, hasPreview, kindOfEntry, monthGroups, placeOf, railMarks, rowStep, select, typeName, unpackPreviews, windowOf } from './browse-list.js';
 import { formatBytes, formatCount } from './format.js';
 import { driveLabel, followDrive } from './pc-drives.js';
 
@@ -17,6 +17,7 @@ const LANES = 2; // requests at once
 const MAX_THUMBS = 3000;
 const MAX_FOLDERS = 25;
 const MAX_FULL = 6;
+const HEAD_H = 34; // a month's heading
 
 export function initBrowse({ $, h, api, store, toast, showMenu, deleteDialog, saveDialog, addTask, dragName }) {
   const set = { path: HOME, view: 'large', sort: 'date', desc: true, hidden: false };
@@ -31,6 +32,8 @@ export function initBrowse({ $, h, api, store, toast, showMenu, deleteDialog, sa
   let folder = null; // { id, path, entries, media, scroll }
   let path = set.path;
   let shown = []; // entries in the order on screen
+  let groups = []; // their month headings, when sorted by date
+  let drawing = 0; // counts render(): the rail's marks are made again after one
   let sel = { selected: new Set(), anchor: null };
   let cursor = null;
   let kind = 'all';
@@ -39,9 +42,15 @@ export function initBrowse({ $, h, api, store, toast, showMenu, deleteDialog, sa
   const forward = [];
   const folders = new Map(); // serial + path -> folder, to show at once
   const cells = new Map(); // name -> element on screen
+  const heads = new Map(); // month -> its heading's box, on screen
 
   const scroll = $('b-scroll');
   const space = $('b-space');
+  const rail = $('b-rail');
+  const marks = $('b-marks');
+  const thumb = $('b-thumb');
+  const bubble = $('b-bubble');
+  const panel = scroll.closest('.b-list');
   const fullPath = (name) => (folder.path === '/' ? `/${name}` : `${folder.path}/${name}`);
   const picked = () => shown.filter((e) => sel.selected.has(e.name));
 
@@ -222,6 +231,13 @@ export function initBrowse({ $, h, api, store, toast, showMenu, deleteDialog, sa
     shown = folder ? arrange(folder.entries, { sort: set.sort, desc: set.desc, text: $('b-filter').value, kind, hidden: set.hidden, media: folder.media }) : [];
     for (const el of cells.values()) el.remove();
     cells.clear();
+    for (const el of heads.values()) el.remove();
+    heads.clear();
+    groups = set.sort === 'date' ? monthGroups(shown) : [];
+    drawing++;
+    rail.hidden = groups.filter((g) => g.year != null).length < 2;
+    panel.classList.toggle('grouped', groups.length > 0);
+    panel.classList.toggle('railed', !rail.hidden);
     $('b-sort').value = set.sort;
     $('b-way').textContent = (WAYS[set.sort] ?? ['Smallest first', 'Largest first'])[set.desc ? 1 : 0];
     for (const b of document.querySelectorAll('.b-views button')) b.setAttribute('aria-selected', String(b.dataset.view === set.view));
@@ -246,14 +262,14 @@ export function initBrowse({ $, h, api, store, toast, showMenu, deleteDialog, sa
 
   function layout() {
     const v = VIEWS[set.view];
-    return windowOf({ count: shown.length, width: space.clientWidth, height: scroll.clientHeight, scrollTop: scroll.scrollTop, cellW: v.w, cellH: v.h });
+    return windowOf({ count: shown.length, width: space.clientWidth, height: scroll.clientHeight, scrollTop: scroll.scrollTop, cellW: v.w, cellH: v.h, groups, headH: HEAD_H });
   }
 
   /** Puts the tiles that are on screen (and a little around) into the page, and takes the others out. */
   function draw() {
     const w = layout();
-    const cellH = VIEWS[set.view].h;
     space.style.height = `${w.total}px`;
+    drawHeads(w);
     const want = new Map();
     for (let i = w.first; i < w.last; i++) want.set(shown[i].name, i);
     for (const [name, el] of cells) {
@@ -268,14 +284,103 @@ export function initBrowse({ $, h, api, store, toast, showMenu, deleteDialog, sa
         cells.set(name, el);
         space.append(el);
       }
-      el.style.left = `${(i % w.cols) * w.cellW}px`;
-      el.style.top = `${Math.floor(i / w.cols) * cellH}px`;
+      const at = placeOf(w, i);
+      el.style.left = `${at.x}px`;
+      el.style.top = `${at.y}px`;
       el.style.width = `${w.cellW}px`;
-      el.style.height = `${cellH}px`;
+      el.style.height = `${w.cellH}px`;
     }
     mark();
     wantPreviews();
+    drawRail(w);
   }
+
+  /** The headings near the screen. Each sits in a box as tall as its month, so it stays at the top while that month passes. */
+  function drawHeads(w) {
+    const near = w.head ? w.near : [];
+    for (const [key, el] of heads) {
+      if (near.some((s) => s.key === key)) continue;
+      el.remove();
+      heads.delete(key);
+    }
+    for (const s of near) {
+      let el = heads.get(s.key);
+      if (!el) {
+        el = h('div', { class: 'b-sec', role: 'presentation' }, h('div', { class: 'b-month' }, s.label, h('small', {}, formatCount(s.count))));
+        heads.set(s.key, el);
+        space.append(el);
+      }
+      el.style.top = `${s.top}px`;
+      el.style.height = `${s.height}px`;
+    }
+  }
+
+  /* ---------- the year and month scroll bar ---------- */
+
+  let sections = [];
+  let span = 1; // how much scrolling the rail's height stands for
+  let marked = '';
+  let grab = null; // while dragging: the pointer's distance below the thumb's top
+
+  function drawRail(w) {
+    const height = marks.clientHeight;
+    if (rail.hidden || !height) return;
+    sections = w.sections;
+    span = Math.max(w.total, scroll.clientHeight);
+    const size = Math.max(16, (scroll.clientHeight / span) * height); // at least a label high, so it marks the month
+    thumb.style.height = `${size}px`;
+    thumb.style.top = `${Math.max(0, Math.min(height - size, (scroll.scrollTop / span) * height))}px`;
+    const says = `${drawing}|${w.total}|${span}|${height}`;
+    if (says === marked) return;
+    marked = says;
+    const { years, months } = railMarks(sections, span, height);
+    const at = (kind, m) => {
+      const el = h('span', { class: kind, 'data-top': m.top, title: m.title }, m.label);
+      el.style.top = `${m.y}px`;
+      return el;
+    };
+    marks.replaceChildren(...years.map((m) => at('y', m)), ...months.map((m) => at(m.label ? 'm' : 'dot', m)));
+  }
+
+  const railY = (ev) => Math.max(0, Math.min(marks.clientHeight, ev.clientY - marks.getBoundingClientRect().top));
+
+  /** The month under the pointer (or, while dragging, at the top of the list), beside the rail. */
+  function showBubble(ev) {
+    const y = railY(ev);
+    const at = grab == null ? (y / marks.clientHeight) * span : scroll.scrollTop;
+    const s = sections.findLast((x) => x.top <= at + 1) ?? sections[0];
+    if (!s) return;
+    bubble.textContent = s.label;
+    bubble.style.top = `${Math.max(12, Math.min(marks.clientHeight - 12, y))}px`;
+    bubble.hidden = false;
+  }
+
+  rail.addEventListener('pointerdown', (ev) => {
+    if (ev.button !== 0) return;
+    ev.preventDefault();
+    rail.setPointerCapture(ev.pointerId);
+    const y = railY(ev);
+    const top = (scroll.scrollTop / span) * marks.clientHeight;
+    const label = ev.target.closest('[data-top]');
+    if (label) scroll.scrollTop = Number(label.dataset.top); // a year or month: to its heading
+    if (label) grab = y - (scroll.scrollTop / span) * marks.clientHeight;
+    else if (y >= top && y <= top + thumb.offsetHeight) grab = y - top; // the thumb: dragged from where it is
+    else {
+      grab = 0;
+      scroll.scrollTop = (y / marks.clientHeight) * span;
+    }
+    showBubble(ev);
+  });
+  rail.addEventListener('pointermove', (ev) => {
+    if (grab != null) scroll.scrollTop = ((railY(ev) - grab) / marks.clientHeight) * span;
+    showBubble(ev);
+  });
+  rail.addEventListener('lostpointercapture', () => {
+    grab = null;
+    bubble.hidden = true;
+  });
+  rail.addEventListener('pointerleave', () => { if (grab == null) bubble.hidden = true; });
+  rail.addEventListener('wheel', (ev) => { scroll.scrollTop += ev.deltaY; }, { passive: true });
 
   function mark() {
     for (const [name, el] of cells) {
@@ -324,10 +429,9 @@ export function initBrowse({ $, h, api, store, toast, showMenu, deleteDialog, sa
     const i = shown.findIndex((e) => e.name === name);
     if (i < 0) return;
     const w = layout();
-    const cellH = VIEWS[set.view].h;
-    const y = Math.floor(i / w.cols) * cellH;
-    if (y < scroll.scrollTop) scroll.scrollTop = y;
-    else if (y + cellH > scroll.scrollTop + scroll.clientHeight - 12) scroll.scrollTop = y + cellH - scroll.clientHeight + 12;
+    const { y } = placeOf(w, i);
+    if (y - w.head < scroll.scrollTop) scroll.scrollTop = y - w.head; // clear of the month's heading
+    else if (y + w.cellH > scroll.scrollTop + scroll.clientHeight - 12) scroll.scrollTop = y + w.cellH - scroll.clientHeight + 12;
   }
 
   /* ---------- previews ---------- */
@@ -773,6 +877,7 @@ export function initBrowse({ $, h, api, store, toast, showMenu, deleteDialog, sa
   };
   scroll.addEventListener('click', (ev) => {
     const e = cellAt(ev);
+    if (!e && ev.target.closest('.b-month')) return; // a heading keeps the selection
     if (e) choose(e.name, { ctrl: ev.ctrlKey, shift: ev.shiftKey });
     else if (!ev.ctrlKey) {
       sel = { selected: new Set(), anchor: null };
@@ -836,8 +941,9 @@ export function initBrowse({ $, h, api, store, toast, showMenu, deleteDialog, sa
     if (!folder || ev.altKey) return;
     const w = layout();
     const at = shown.findIndex((e) => e.name === cursor);
-    const page = Math.max(1, Math.floor(scroll.clientHeight / VIEWS[set.view].h)) * w.cols;
-    const moves = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: w.cols, ArrowUp: -w.cols, PageDown: page, PageUp: -page };
+    const page = Math.max(1, Math.floor((scroll.clientHeight - w.head) / w.cellH));
+    const sides = { ArrowRight: 1, ArrowLeft: -1 };
+    const downs = { ArrowDown: 1, ArrowUp: -1, PageDown: page, PageUp: -page };
     const move = (i) => {
       const e = shown[Math.max(0, Math.min(shown.length - 1, i))];
       if (!e) return;
@@ -847,10 +953,8 @@ export function initBrowse({ $, h, api, store, toast, showMenu, deleteDialog, sa
     if (ev.ctrlKey) {
       if (ev.key.toLowerCase() !== 'a') return;
       selectAll();
-    } else if (moves[ev.key]) {
-      const to = at + moves[ev.key];
-      const sideways = ev.key.startsWith('Arrow') && (to < 0 || to >= shown.length);
-      move(at < 0 ? 0 : sideways ? at : to); // an arrow past the first or last row stays where it is
+    } else if (sides[ev.key] || downs[ev.key]) {
+      move(at < 0 ? 0 : sides[ev.key] ? at + sides[ev.key] : rowStep(w, at, downs[ev.key]));
     } else if (ev.key === 'Home') move(0);
     else if (ev.key === 'End') move(shown.length - 1);
     else if (ev.key === 'Enter') {
@@ -904,7 +1008,7 @@ export function initBrowse({ $, h, api, store, toast, showMenu, deleteDialog, sa
   // Files dragged in from Explorer (not this list's own tiles, which carry no files).
   const fromOutside = (ev) => [...(ev.dataTransfer?.types ?? [])].includes('Files');
   let dragDepth = 0;
-  const list = scroll.parentElement;
+  const list = panel;
   list.addEventListener('dragenter', (ev) => {
     if (!fromOutside(ev) || !folder) return;
     dragDepth++;

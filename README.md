@@ -80,10 +80,11 @@ Files already there with the same size are skipped, so you can save again to fin
 
 Choose **Browse phone** at the top right. No scan is needed: folders open one at a time, with previews of photos and videos.
 
-![A phone's Camera folder in the Browse tab: large previews of photos and videos, with places on the left](docs/images/browse.png)
+![A phone's Camera folder in the Browse tab: large previews of photos and videos grouped by month, with places on the left and years and months down the scroll bar](docs/images/browse.png)
 
 - **Open:** double-click a folder, picture or video. In the viewer, the arrow keys go to the next or previous one and the wheel zooms a picture. Videos play straight from the phone and can be wound on at once (Space plays and pauses, Shift+arrow keys jump 5 seconds). Documents and other pictures (such as HEIC), and any video this window can't play, open in their usual Windows program, through a copy on this PC; changes you make to such a copy don't go back to the phone.
 - **Look:** **Large**, **Medium**, **List** or **Details** (dates, sizes, dimensions, video lengths). Sort by any of them, show only pictures or videos, or type part of a name.
+- **By year and month:** sorted by date (as it starts, newest first), a folder is split under a heading for each month, and the scroll bar lists the years and months. Click one to go there, or drag along the bar; a label shows the month you are at. The date is the file’s own, as in the Modified column.
 - **Select:** Ctrl and Shift clicks, or Ctrl+A. Right-click for **Save to PC…**, **Move to PC…**, **Rename…** (or F2) and **Delete from phone…**. Saving and moving open Windows' folder window to choose where the files go.
 - **Copy or move to this PC by dragging:** drag any selection, folders too, onto a folder under **This PC** at the bottom left (your drives; Downloads, Pictures, Videos, Desktop, Documents and Music; and the folder you last saved into). Drives appear and disappear as you plug them in and out; a folder used last time is found again if its drive now has another letter. It copies at once; hold **Shift** as you drop to move instead. Clicking one of those folders offers the same for the selected items, and **Open in Explorer**. A single file can also be dragged straight into Explorer.
 - **Move:** each file is deleted from the phone only after it is saved on the PC and its size checked, and folders left empty go too. A file skipped because the PC already has one of that name and size stays on the phone.

@@ -12,7 +12,7 @@ import { batches, exifPreview, headCommand, mediaKind, packPreviews, parseHeads,
 import { removeManyOnPhone } from '../lib/remove.js';
 import { LIST_END } from '../lib/scan-phone.js';
 import { getTask } from '../lib/tasks.js';
-import { arrange, canOpen, canView, countText, crumbsOf, formatLength, hasPreview, select, typeName, unpackPreviews, windowOf } from '../public/browse-list.js';
+import { arrange, canOpen, canView, countText, crumbsOf, formatLength, hasPreview, monthGroups, placeOf, railMarks, rowStep, select, typeName, unpackPreviews, windowOf } from '../public/browse-list.js';
 
 const temp = (t) => {
   const d = mkdtempSync(join(tmpdir(), 'storage-tree-browse-'));
@@ -510,6 +510,48 @@ test('only the tiles near the screen are drawn', () => {
   const w = windowOf({ count: 10_712, width: 1000, height: 600, scrollTop: 20_000, cellW: 200, cellH: 200 });
   assert.deepEqual([w.cols, w.rows, w.total, w.first, w.last], [5, 2143, 428_600, 490, 525]);
   assert.deepEqual([windowOf({ count: 3, width: 100, height: 600, scrollTop: 0, cellW: 200, cellH: 200 }).cols, windowOf({ count: 0, width: 100, height: 60, scrollTop: 0, cellW: Infinity, cellH: 20 }).last], [1, 0]);
+});
+
+/** Seconds since 1970 for the middle of a day in this PC's own time, so months don't shift with the time zone. */
+const day = (year, month, d = 15) => new Date(year, month - 1, d, 12).getTime() / 1000;
+
+test('month headings follow the order shown', () => {
+  const list = [E('Trips', { dir: true }), E('a', { mtime: day(2026, 12, 2) }), E('b', { mtime: day(2026, 12, 1) }), E('c', { mtime: day(2026, 3) }), E('d', { mtime: day(2025, 3) }), E('e', { mtime: 0 })];
+  assert.deepEqual(monthGroups(list).map((g) => [g.label, g.first, g.count]), [['Folders', 0, 1], ['December 2026', 1, 2], ['March 2026', 3, 1], ['March 2025', 4, 1], ['No date', 5, 1]]);
+  assert.deepEqual(monthGroups([E('Trips', { dir: true }), E('e', { mtime: 0 })]), []); // nothing dated: nothing to group
+});
+
+test('each month starts a new row under its heading', () => {
+  // Three columns: a month of 4 (two rows), one of 2, one of 7.
+  const groups = [{ key: 'a', first: 0, count: 4 }, { key: 'b', first: 4, count: 2 }, { key: 'c', first: 6, count: 7 }];
+  const w = windowOf({ count: 13, width: 300, height: 100, scrollTop: 0, cellW: 100, cellH: 100, groups, headH: 20, over: 0 });
+  assert.deepEqual(w.sections.map((s) => [s.top, s.height]), [[0, 220], [220, 120], [340, 320]]);
+  assert.deepEqual([w.total, w.first, w.last], [660, 0, 3]);
+  assert.deepEqual([placeOf(w, 3), placeOf(w, 5), placeOf(w, 6)], [{ x: 0, y: 120 }, { x: 100, y: 240 }, { x: 0, y: 360 }]);
+  const lower = windowOf({ count: 13, width: 300, height: 100, scrollTop: 300, cellW: 100, cellH: 100, groups, headH: 20, over: 0 });
+  assert.deepEqual([lower.first, lower.last, lower.near.map((s) => s.key)], [4, 9, ['b', 'c']]);
+  // Up and down keep the column where the row there is long enough.
+  assert.equal(rowStep(w, 2, 1), 3); // to a row of one
+  assert.equal(rowStep(w, 3, 1), 4); // over a heading
+  assert.equal(rowStep(w, 5, 1), 7);
+  assert.equal(rowStep(w, 7, -1), 5);
+  assert.equal(rowStep(w, 4, -1), 3);
+  assert.equal(rowStep(w, 12, 1), 12); // already at the bottom
+  assert.equal(rowStep(w, 1, -5), 1); // and at the top
+  assert.equal(rowStep(w, 1, 3), 6); // a page at a time
+});
+
+test('the year and month bar leaves out labels that would overlap', () => {
+  const at = (year, month, top) => ({ year, month, top, label: `${month + 1}/${year}` });
+  const sections = [{ year: null, top: 0, label: 'Folders' }, at(2026, 11, 50), at(2026, 10, 60), at(2026, 2, 400), at(2025, 11, 410), at(2025, 0, 990)];
+  const { years, months } = railMarks(sections, 1000, 500);
+  assert.deepEqual(years.map((m) => [m.label, m.y, m.top]), [['2026', 25, 50], ['2025', 205, 410]]);
+  // The year's first month wins over its neighbour above; the last one is kept inside the rail.
+  assert.deepEqual(months.map((m) => m.label), ['Dec', 'Dec', 'Jan']); // no dot where a label already is
+  assert.equal(months.at(-1).y, 485);
+  // Dec at 0, Nov 11 below it (a dot), Oct 30 below (a label).
+  const close = railMarks([at(2026, 11, 0), at(2026, 10, 22), at(2026, 9, 60)], 1000, 500).months;
+  assert.deepEqual(close.map((m) => [m.label, m.y]), [['Dec', 0], ['', 11], ['Oct', 30]]);
 });
 
 test('selecting: plain, ctrl and shift clicks', () => {

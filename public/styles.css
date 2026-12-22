@@ -423,6 +423,23 @@ main { flex: 1; display: flex; flex-direction: column; min-height: 0; padding: 1
 .b-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 6px; outline: none; scrollbar-gutter: stable; }
 .b-scroll:focus-visible { box-shadow: inset 0 0 0 2px var(--accent-soft); }
 .b-space { position: relative; }
+.b-main { flex: 1; min-height: 0; display: flex; }
+.b-main > .b-scroll { min-width: 0; }
+/* month headings and the year / month scroll bar, when sorted by date */
+.grouped .b-scroll { padding-top: 0; }
+.b-sec { position: absolute; left: 0; right: 0; z-index: 1; pointer-events: none; }
+.b-month { position: sticky; top: 0; display: flex; align-items: baseline; gap: 8px; height: 34px; padding: 9px 6px 0; background: var(--panel); font-weight: 600; white-space: nowrap; user-select: none; pointer-events: auto; }
+.b-month small { font-weight: 400; font-size: 12px; color: var(--muted); }
+.railed .b-scroll { scrollbar-width: none; scrollbar-gutter: auto; }
+.b-rail { position: relative; flex: none; width: 66px; margin: 6px 0; border-left: 1px solid var(--line); cursor: pointer; user-select: none; touch-action: none; }
+.b-marks { position: absolute; inset: 0; }
+.b-marks span { position: absolute; z-index: 1; line-height: 15px; white-space: nowrap; }
+.b-marks .y { left: 5px; font-size: 11.5px; font-weight: 700; }
+.b-marks .m { right: 6px; font-size: 11px; color: var(--muted); }
+.b-marks .m:hover, .b-marks .y:hover { color: var(--accent); }
+.b-marks .dot { right: 14px; width: 3px; height: 3px; margin-top: 6px; border-radius: 50%; background: var(--muted); opacity: 0.6; }
+.b-thumb { position: absolute; left: 2px; right: 2px; border-radius: 5px; background: color-mix(in srgb, var(--accent) 28%, transparent); pointer-events: none; }
+.b-bubble { position: absolute; right: calc(100% + 6px); translate: 0 -50%; z-index: 3; padding: 5px 10px; border-radius: 8px; background: var(--text); color: var(--bg); font-size: 13px; font-weight: 600; white-space: nowrap; pointer-events: none; box-shadow: 0 4px 14px rgb(0 0 0 / 0.25); }
 .b-note { position: absolute; inset: 60px 0 auto; text-align: center; color: var(--muted); padding: 0 20px; pointer-events: none; }
 .b-note button { pointer-events: auto; }
 .b-status { display: flex; justify-content: space-between; gap: 12px; padding: 6px 12px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; min-height: 31px; }
@@ -453,6 +470,7 @@ main { flex: 1; display: flex; flex-direction: column; min-height: 0; padding: 1
 .b-cell.b-cols { font-size: 13px; border-radius: 4px; padding-right: 8px; }
 .b-cell.b-cols > div:not(.b-name) { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .b-list .grid-head.b-cols { padding: 0 30px 0 14px; }
+.b-list.railed .grid-head.b-cols { padding-right: 81px; } /* the year / month bar in place of the scroll bar */
 .b-list .grid-head button { border: 0; background: none; padding: 7px 0; text-align: left; font-weight: inherit; color: inherit; white-space: nowrap; }
 .b-list .grid-head .c-size, .b-list .grid-head .c-dims, .b-list .grid-head .c-length { text-align: right; }
 .b-list .grid-head i { font-style: normal; }

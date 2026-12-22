@@ -158,7 +158,7 @@ function scenery(i) {
 }
 const BROWSE = '/storage/emulated/0/DCIM/Camera';
 const browseEntries = [{ name: 'Edited', dir: true, size: 0, mtime: 1782000000 }, ...Array.from({ length: 1284 }, (_, i) => {
-  const t = 1785600000 - i * 31_000;
+  const t = 1785490000 - i * 31_000; // from the end of a month, so its heading has plenty under it
   const video = i % 6 === 2;
   return { name: `${stamp(t)}.${video ? 'mp4' : 'jpg'}`, dir: false, size: video ? 84 * MB + i * 1e5 : 3.1 * MB + i * 2000, mtime: t };
 })];
@@ -329,7 +329,7 @@ try {
   await run("document.getElementById('wifi-dialog').close()");
   await size();
   await run("document.getElementById('mode-browse').click()");
-  await until("document.querySelectorAll('.b-art img').length > 15");
+  await until("document.querySelectorAll('.b-art img').length > 8");
   await run("const c = document.querySelectorAll('.b-cell'); c[7].click(); document.getElementById('b-scroll').blur()");
   await sleep(600);
   await shot('browse.png');

@@ -13,7 +13,7 @@
     <div class="brand">
       <img src="icon.svg" alt="" width="26" height="26">
       <h1>Storage Tree</h1>
-      <span class="version" id="version">v1.13.2</span>
+      <span class="version" id="version">v1.14.0</span>
       <button type="button" class="ghost check-update" id="check-update" hidden>Check for updates</button>
     </div>
     <div class="modes" role="tablist" aria-label="What to look at">
@@ -146,8 +146,15 @@
       </div>
       <section class="pane b-list">
         <div class="grid-head b-cols" id="b-head" hidden></div>
-        <div class="b-scroll" id="b-scroll" tabindex="0" role="listbox" aria-multiselectable="true" aria-label="Folder contents">
-          <div class="b-space" id="b-space"></div>
+        <div class="b-main">
+          <div class="b-scroll" id="b-scroll" tabindex="0" role="listbox" aria-multiselectable="true" aria-label="Folder contents">
+            <div class="b-space" id="b-space"></div>
+          </div>
+          <div class="b-rail" id="b-rail" aria-hidden="true" hidden>
+            <div class="b-marks" id="b-marks"></div>
+            <div class="b-thumb" id="b-thumb"></div>
+            <div class="b-bubble" id="b-bubble" hidden></div>
+          </div>
         </div>
         <div class="b-note" id="b-note" hidden></div>
         <div class="b-drop" id="b-drop" hidden>Drop to copy into <b id="b-drop-to"></b></div>

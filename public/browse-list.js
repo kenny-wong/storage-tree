@@ -70,13 +70,116 @@ export function arrange(entries, { sort = 'date', desc = true, text = '', kind =
   });
 }
 
-/** Where items go in a scrolling area `width` wide, and which of them are near the part on screen. */
-export function windowOf({ count, width, height, scrollTop, cellW, cellH, over = 2 }) {
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+/**
+ * The headings of a list already sorted by date: one for each month, in the
+ * order shown, as [{ key, label, year, month, first, count }]. Folders (which
+ * come first) and files without a date get their own. Empty when no file has
+ * a date, as there is then nothing to group.
+ */
+export function monthGroups(entries) {
+  const groups = [];
+  for (let i = 0; i < entries.length; i++) {
+    const e = entries[i];
+    let key = 'folders';
+    let label = 'Folders';
+    let year = null;
+    let month = null;
+    if (!e.dir && !e.mtime) {
+      key = 'undated';
+      label = 'No date';
+    } else if (!e.dir) {
+      const d = new Date(e.mtime * 1000);
+      year = d.getFullYear();
+      month = d.getMonth();
+      key = `${year}-${month + 1}`;
+      label = `${MONTHS[month]} ${year}`;
+    }
+    if (groups.at(-1)?.key === key) groups.at(-1).count++;
+    else groups.push({ key, label, year, month, first: i, count: 1 });
+  }
+  return groups.some((g) => g.year != null) ? groups : [];
+}
+
+/**
+ * Where items go in a scrolling area `width` wide, and which of them are near
+ * the part on screen. With `groups` (monthGroups), each starts on a new row
+ * under a heading `headH` high.
+ */
+export function windowOf({ count, width, height, scrollTop, cellW, cellH, groups = null, headH = 0, over = 2 }) {
   const cols = Math.max(1, Math.floor(width / cellW));
-  const rows = Math.ceil(count / cols);
-  const firstRow = Math.max(0, Math.floor(scrollTop / cellH) - over);
-  const lastRow = Math.min(rows, Math.ceil((scrollTop + height) / cellH) + over);
-  return { cols, rows, total: rows * cellH, first: Math.min(count, firstRow * cols), last: Math.min(count, lastRow * cols), cellW: width / cols };
+  const head = groups?.length ? headH : 0;
+  let total = 0;
+  let rows = 0;
+  const sections = (groups?.length ? groups : count ? [{ first: 0, count }] : []).map((g) => {
+    const s = { ...g, rows: Math.ceil(g.count / cols), top: total };
+    s.height = head + s.rows * cellH;
+    total += s.height;
+    rows += s.rows;
+    return s;
+  });
+  const from = scrollTop - over * cellH;
+  const to = scrollTop + height + over * cellH;
+  const near = sections.filter((s) => s.top + s.height > from && s.top < to);
+  const rowsIn = (s, y, round) => Math.min(s.rows, Math.max(0, round((y - s.top - head) / cellH)));
+  const first = near.length ? near[0].first + Math.min(near[0].count, rowsIn(near[0], from, Math.floor) * cols) : count;
+  const end = near.at(-1);
+  const last = end ? end.first + Math.min(end.count, rowsIn(end, to, Math.ceil) * cols) : count;
+  return { cols, rows, total, first, last, cellW: width / cols, cellH, head, sections, near };
+}
+
+const sectionAt = (w, i) => w.sections.findLastIndex((s) => s.first <= i);
+
+/** The top left corner of item `i` in a windowOf() layout. */
+export function placeOf(w, i) {
+  const s = w.sections[sectionAt(w, i)];
+  const k = i - s.first;
+  return { x: (k % w.cols) * w.cellW, y: s.top + w.head + Math.floor(k / w.cols) * w.cellH };
+}
+
+/** The item `by` rows down (or up, when negative) from item `i`, in the same column or the nearest there is. */
+export function rowStep(w, i, by) {
+  const way = Math.sign(by);
+  for (let n = Math.abs(by); n > 0; n--) {
+    const at = sectionAt(w, i);
+    const s = w.sections[at];
+    const col = (i - s.first) % w.cols;
+    const row = Math.floor((i - s.first) / w.cols) + way;
+    if (row >= 0 && row < s.rows) i = s.first + Math.min(s.count - 1, row * w.cols + col);
+    else {
+      const next = w.sections[at + way];
+      if (!next) break;
+      i = next.first + Math.min(next.count - 1, (way > 0 ? 0 : (next.rows - 1) * w.cols) + col);
+    }
+  }
+  return i;
+}
+
+/**
+ * The year and month marks beside the list, for a rail `height` high that
+ * stands for `span` of scrolling. Labels that would sit on one another are
+ * left out (a month then shows as a dot); the first month of a year goes first.
+ */
+export function railMarks(sections, span, height, gap = 15) {
+  const marks = sections.filter((s) => s.year != null).map((s) => ({ top: s.top, y: Math.max(0, Math.min(height - gap, (s.top / span) * height)), year: s.year, month: MONTHS[s.month].slice(0, 3), title: s.label }));
+  const startsYear = marks.filter((m, i) => m.year !== marks[i - 1]?.year);
+  const fitting = (list) => {
+    const kept = [];
+    for (const m of list) if (kept.every((k) => Math.abs(k.y - m.y) >= gap)) kept.push(m);
+    return new Set(kept);
+  };
+  const months = fitting([...startsYear, ...marks.filter((m) => !startsYear.includes(m))]);
+  const years = fitting(startsYear);
+  // A dot only where it doesn't run into a label or another dot.
+  const dots = [];
+  for (const m of marks) {
+    if (!months.has(m) && [...months].every((k) => Math.abs(k.y - m.y) >= 10) && dots.every((d) => Math.abs(d.y - m.y) >= 6)) dots.push(m);
+  }
+  return {
+    months: marks.filter((m) => months.has(m) || dots.includes(m)).map((m) => ({ y: m.y, top: m.top, title: m.title, label: months.has(m) ? m.month : '' })),
+    years: startsYear.filter((m) => years.has(m)).map((m) => ({ y: m.y, top: m.top, title: m.title, label: String(m.year) })),
+  };
 }
 
 /**
