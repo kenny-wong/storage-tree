@@ -32,12 +32,12 @@ await copyFile(source, partial);
 if ((await sha256File(partial)) !== sha256) throw new Error(`The copy of ${name} in ${dir} doesn’t match the original`);
 await rename(partial, join(dir, name));
 
-// What is new: the version's release notes if written, else the commit's own line.
+// What is new: the version's release notes if written, else the line of the version's commit.
 const notesFile = join(root, 'docs', 'releases', `${version}.md`);
 const written = existsSync(notesFile) ? readFileSync(notesFile, 'utf8') : null;
 let subject = '';
 try {
-  subject = execFileSync('git', ['log', '-1', '--pretty=%s'], { cwd: root, encoding: 'utf8' }).trim();
+  subject = execFileSync('git', ['log', '-1', '--pretty=%s', `--grep=^Storage Tree ${version.replaceAll('.', '\\.')}: `], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
 } catch { /* not a git checkout: no notes */ }
 
 const offer = join(dir, OFFER_FILE);
