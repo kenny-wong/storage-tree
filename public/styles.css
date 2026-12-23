@@ -524,3 +524,13 @@ main { flex: 1; display: flex; flex-direction: column; min-height: 0; padding: 1
 .v-side:disabled { opacity: 0; }
 .v-side.prev { left: 12px; }
 .v-side.next { right: 12px; }
+
+/* The Windows 8.1 build's Chromium 108 has no color-mix(): plain colours there. */
+@supports not (color: color-mix(in srgb, red, blue)) {
+  .row { border-bottom-color: var(--line); }
+  .b-side.dragging .b-pc button { background: var(--accent-soft); }
+  .b-thumb { background: var(--accent); opacity: 0.28; }
+  .b-drop { background: var(--accent-soft); opacity: 0.92; }
+}
+/* Chromium before 121 has no scrollbar-width. */
+.railed .b-scroll::-webkit-scrollbar { display: none; }

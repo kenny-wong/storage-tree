@@ -138,12 +138,17 @@ npm test       # unit tests (Node's built-in test runner)
 npm install    # once, before the two below
 npm run app    # the desktop (Electron) version from the source, on port 8852
 npm run dist   # the Windows installer in dist/ (draws the icon, copies this PC's adb), offered to the installed app; older installers in dist/ are deleted
+npm run dist:win8   # a separate installer for Windows 8.1 (32-bit and 64-bit) in dist/win8/
 
 npm run release          # builds and checks a release, sends nothing
 npm run release:publish  # the same, then publishes it on GitHub
 
 node scripts/screenshots.mjs   # retakes the pictures in docs/images (needs Chrome)
 ```
+
+### Windows 8.1
+
+`npm run dist:win8` makes `Storage-Tree-Setup-<version>-win8.exe` from the same code. To run on Windows 8.1 it uses Electron 22 and adb 33, neither of which gets security fixes any more, so use the ordinary installer on Windows 10 and 11. It does not update itself. For a phone, Windows 8.1 needs the Universal C Runtime update (KB2999226), which Windows Update installs.
 
 ### Updating from your own build
 

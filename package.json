@@ -1,9 +1,9 @@
 {
   "name": "storage-tree",
   "productName": "Storage Tree",
-  "version": "1.18.0",
+  "version": "1.19.0",
   "private": true,
-  "description": "See what fills a disk: folder tree, treemap, largest files and file types for folders on this PC and for an Android phone over USB or Wi-Fi (through adb). Browse a phone's photos, videos and files with previews, play its videos, copy files to it, delete to the Recycle Bin, copy phone files to the PC.",
+  "description": "Disk usage viewer for this PC and an Android phone over USB or Wi-Fi: folder tree, treemap, largest files, photo browsing, copy and delete.",
   "author": "Kenny Wong",
   "license": "MIT",
   "type": "module",
@@ -16,6 +16,7 @@
     "test": "node --test \"tests/*.test.js\"",
     "app": "node scripts/make-icon.mjs --if-missing && electron .",
     "dist": "node scripts/make-icon.mjs && node scripts/bundle-adb.mjs && electron-builder --win nsis && node scripts/tidy-dist.mjs && node scripts/offer-update.mjs",
+    "dist:win8": "node scripts/make-icon.mjs && node scripts/dist-win8.mjs",
     "release": "node scripts/release.mjs",
     "release:publish": "node scripts/release.mjs --publish",
     "icon": "node scripts/make-icon.mjs"
@@ -59,6 +60,7 @@
       "createDesktopShortcut": true,
       "shortcutName": "Storage Tree",
       "artifactName": "Storage-Tree-Setup-${version}.${ext}",
+      "include": "installer/win10.nsh",
       "deleteAppDataOnUninstall": false
     },
     "publish": null

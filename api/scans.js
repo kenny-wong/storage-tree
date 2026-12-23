@@ -1,7 +1,7 @@
 // Starting, following and browsing scans.
 
 import { existsSync, statSync } from 'node:fs';
-import { lstat, statfs } from 'node:fs/promises';
+import { lstat } from 'node:fs/promises';
 import { dirname, isAbsolute, join, parse, resolve, sep } from 'node:path';
 import { spawn } from 'node:child_process';
 import { findAdb, phonePath, serialParam, shQuote } from '../lib/adb.js';
@@ -12,6 +12,7 @@ import { recycle, removeOnPhone } from '../lib/remove.js';
 import { cancelScan, forget, getScan, protectedFolders, scanStatus, sizeProtected, startScan } from '../lib/scans.js';
 import { startTask, taskStatus } from '../lib/tasks.js';
 import { childrenOf, crumbs, SORTS, fileTypes, largestFiles } from '../lib/tree.js';
+import { statfs } from '../lib/statfs.js';
 
 /** What the routes below use to change things; tests swap in stand-ins. */
 export const deps = { recycle, removeOnPhone, findAdb, spawnAdb: spawn, statfs, listAsAdmin: undefined };

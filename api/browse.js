@@ -3,7 +3,6 @@
 // names in it; a raw path is only ever used to list a folder.
 
 import { existsSync, statSync } from 'node:fs';
-import { statfs } from 'node:fs/promises';
 import { execFile, spawn } from 'node:child_process';
 import { join } from 'node:path';
 import { findAdb, parseDf, phonePath, runAdb, serialParam, shQuote } from '../lib/adb.js';
@@ -19,6 +18,7 @@ import { extOf } from '../lib/tree.js';
 import { canOpen, VIDEO_TYPES } from '../public/browse-list.js';
 import { formatBytes, formatCount } from '../public/format.js';
 import { existingAncestor, localPath, noDrive } from './scans.js';
+import { statfs } from '../lib/statfs.js';
 
 /** What the routes use to reach the phone and Windows; tests swap in stand-ins. */
 export const deps = { findAdb, run: runAdb, spawnAdb: spawn, adbBytes, statfs, removeManyOnPhone, removeEmptyDirsOnPhone, openFile, createPush };

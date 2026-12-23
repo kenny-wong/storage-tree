@@ -7,8 +7,8 @@
 
 process.env.UV_THREADPOOL_SIZE ??= '16';
 
-import { app, BrowserWindow, Menu, dialog, shell } from 'electron';
 import { existsSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,6 +16,10 @@ import { createUpdater, updatesFolder } from '../lib/app-update.js';
 import { createDragCopies } from './drag-copies.js';
 import { keepDate } from './drag-date.js';
 import { linkAction, windowKey } from './links.js';
+
+// require, not import: the Windows 8.1 build's Electron 22 can't import
+// 'electron' from a module.
+const { app, BrowserWindow, Menu, dialog, shell } = createRequire(import.meta.url)('electron');
 
 const NAME = 'Storage Tree';
 // 8850 is `npm start`'s, so the installed app and a development copy can run beside it.
@@ -109,7 +113,9 @@ async function start() {
     return r.canceled ? null : r.filePaths[0] ?? null;
   });
   // Only the installed app updates itself (STORAGE_TREE_UPDATES lets a development copy try it).
-  const updates = app.isPackaged || process.env.STORAGE_TREE_UPDATES ? updatesFolder() : null;
+  // The Windows 8.1 build turns this off: the builds offered here need Windows 10.
+  const wanted = app.isPackaged || process.env.STORAGE_TREE_UPDATES;
+  const updates = wanted && !process.env.STORAGE_TREE_NO_UPDATES ? updatesFolder() : null;
   if (updates) {
     const { setUpdates } = await import('../api/update.js');
     updater = createUpdater({ dir: updates, current: app.getVersion() });
