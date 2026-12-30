@@ -318,7 +318,7 @@ test('cancelling a copy part way stops it, removes the half file and keeps the b
   assert.equal(dismissTask(task.id), false); // still running
   assert.deepEqual(readdirSync(dir), [basename(partOf(join(dir, 'big.bin')))]);
   cancelTask(task.id);
-  await tick(60);
+  while (getTask(task.id).state === 'running') await tick(10);
   assert.equal(getTask(task.id).state, 'cancelled');
   assert.deepEqual(readdirSync(dir), []);
   assert.equal(task.bytes, 50);

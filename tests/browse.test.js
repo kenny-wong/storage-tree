@@ -600,6 +600,16 @@ test('folder lists are kept on this PC, checked when read back, and tidied', asy
   assert.equal(await tidyLists(root, 3), 3);
 });
 
+test('a later save of a folder list is never overtaken by an earlier one', async (t) => {
+  const { readList, saveList } = await import('../lib/browse-store.js');
+  const root = temp(t);
+  const big = Array.from({ length: 5000 }, (_, i) => E(`${i}.jpg`));
+  for (let i = 0; i < 20; i++) {
+    await Promise.all([saveList('S1', `/f${i}`, { hw: 'h', entries: big }, root), saveList('S1', `/f${i}`, { hw: 'h', entries: [], media: [['a.jpg', { id: '7' }]] }, root)]);
+    assert.equal((await readList('S1', `/f${i}`, root)).media?.length, 1);
+  }
+});
+
 test('a kept list shows at once; copying, opening and deleting wait for the phone’s own list', async (t) => {
   process.env.STORAGE_TREE_BROWSE_DIR = temp(t);
   t.after(() => { delete process.env.STORAGE_TREE_BROWSE_DIR; });
@@ -613,7 +623,8 @@ test('a kept list shows at once; copying, opening and deleting wait for the phon
   assert.deepEqual((await browse.list({ body: { serial: 'S1', path: DIR, saved: true } })).body, { saved: null });
   const fresh = await browse.list({ body: { serial: 'S1', path: DIR } });
   await browse.media({ params: { id: String(fresh.body.id) } });
-  await new Promise((ok) => setTimeout(ok, 80)); // saved in the background
+  const { readList } = await import('../lib/browse-store.js');
+  for (let i = 0; i < 500 && !(await readList('S1', DIR))?.media?.length; i++) await new Promise((ok) => setTimeout(ok, 10)); // saved in the background
   phone = 0;
   const kept = await browse.list({ body: { serial: 'S1', path: '/sdcard/Pics', saved: true } });
   assert.equal(phone, 0);
