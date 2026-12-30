@@ -24,7 +24,7 @@ See what fills a disk, on this PC or on an Android phone, and clear it out. Brow
 2. The installer isn't code-signed, so Windows may show "Windows protected your PC". Click **More info → Run anyway**.
 3. Open **Storage Tree** from the Start menu or the desktop.
 
-To update, run a newer installer over the old one. If you build the installer on the same PC, the app can [update itself](#updating-from-your-own-build).
+The installed app [updates itself](#updates) from 1.21.0 on. To update an older copy, run the newer installer over it once.
 
 ### 2. See what fills this PC
 
@@ -150,9 +150,11 @@ node scripts/screenshots.mjs   # retakes the pictures in docs/images (needs Chro
 
 `npm run dist:win8` makes `Storage-Tree-Setup-<version>-win8.exe` from the same code. To run on Windows 8.1 it uses Electron 22 and adb 33, neither of which gets security fixes any more, so use the ordinary installer on Windows 10 and 11. It does not update itself. For a phone, Windows 8.1 needs the Universal C Runtime update (KB2999226), which Windows Update installs.
 
-### Updating from your own build
+### Updates
 
-`npm run dist` also puts the installer in the installed app's updates folder (`%LOCALAPPDATA%\Storage Tree\updates`). Raise the version first: within a minute, or when you press **Check for updates**, the app says the new version is ready. **Restart now** installs it silently and opens the app again, keeping your shortcuts; closing the app installs it too. `npm run dist -- --no-offer` builds without offering it. A copy installed from Releases on another PC doesn't update itself.
+The installed app asks GitHub for a newer release when it starts, every hour, and when you press **Check for updates**. It downloads the installer by itself, checks its size and SHA-256 against the release, and then says the new version is ready. **Restart now** installs it silently and opens the app again, keeping your shortcuts; closing the app installs it too. Nothing about you or your files is sent. The Windows 8.1 build doesn't update itself.
+
+A build of your own is offered the same way: `npm run dist` also puts the installer in the installed app's updates folder (`%LOCALAPPDATA%\Storage Tree\updates`). Raise the version first. `npm run dist -- --no-offer` builds without offering it.
 
 ## How it works
 
@@ -171,6 +173,6 @@ node scripts/screenshots.mjs   # retakes the pictures in docs/images (needs Chro
 - `lib/pull.js` and `lib/tasks.js`: copies from a phone, one `adb pull` per file, a few at a time, each written under a temporary `storagetree-….part` name and renamed when complete; a PC name is held while a file is saved to it, so two phone files that become the same Windows name are both kept; background tasks with progress and cancel.
 - `public/`: the page (plain HTML, CSS and ES modules); `treemap.js` is a squarified treemap layout drawn on a canvas, and `browse.js` the Browse tab, which draws only the tiles on screen. Dragging one phone file out uses Chrome's `DownloadURL` drag, which fetches the file from the phone as it is dropped; a drag of several items or folders is dropped on the page's own This PC folders, which start an `adb pull` copy (or move).
 - `electron/`: the desktop app, running the same server in its own window (port 8851).
-- `lib/app-update.js`: the installed app's own updates. It offers a newer installer from the updates folder once its size and SHA-256 match, and starts it silently; `scripts/offer-update.mjs` puts it there.
+- `lib/app-update.js`: the installed app's own updates. It downloads a newer GitHub release into the updates folder (or finds one `scripts/offer-update.mjs` put there), offers it once its size and SHA-256 match, and starts it silently.
 - `scripts/release.mjs`: builds the installer, checks that it holds what is committed and that the app starts, and publishes it with the notes from `docs/releases/<version>.md`. It stops unless everything is committed and pushed and the version is new.
 - `scripts/screenshots.mjs`: runs the real server and page with a made-up drive and phone in headless Chrome and saves the pictures in `docs/images`.

@@ -1,5 +1,6 @@
-// The bar under the header for the installed app's own updates: "Version x is
-// ready · Restart now" (lib/app-update.js), and one line after it has updated.
+// The bar under the header for the installed app's own updates: "Downloading
+// version x", "Version x is ready · Restart now" (lib/app-update.js), and one
+// line after it has updated.
 
 const SEEN_KEY = 'storage-tree:seen-version:v1';
 
@@ -10,6 +11,7 @@ export function initUpdate({ $, h, api, store }) {
   let later = null; // a version put off until the app is opened again
   let installing = false;
   let said = null; // timer for the button's answer
+  let soon = null; // the next look while a version downloads
 
   function show(key, ...kids) {
     shown = key;
@@ -33,6 +35,18 @@ export function initUpdate({ $, h, api, store }) {
       small('Restart now', () => install(update, false), 'primary'),
       small('Later', () => { later = update.version; show(null); }, 'ghost', 'Hides this until the app is opened again. Closing the app installs the new version too.'),
       notes);
+  }
+
+  /** How far a download has got, looked at again every 2 s until it is over. */
+  function progress(downloading) {
+    clearTimeout(soon);
+    if (installing) return;
+    if (!downloading) {
+      if (shown === 'downloading') show(null);
+      return;
+    }
+    show('downloading', h('span', {}, `Downloading version ${downloading.version}… ${downloading.percent}%`));
+    soon = setTimeout(look, 2000);
   }
 
   async function install(update, force) {
@@ -63,7 +77,9 @@ export function initUpdate({ $, h, api, store }) {
       if (seen && seen !== v.version) show('updated', h('span', {}, `Updated to version ${v.version}.`), small('Close', () => show(null)));
       store.set(SEEN_KEY, v.version);
     }
-    if (shown !== 'running') offer(v.update);
+    if (shown === 'running') return;
+    if (!v.update) progress(v.downloading);
+    offer(v.update);
   }
 
   function label(text) {
@@ -81,8 +97,10 @@ export function initUpdate({ $, h, api, store }) {
         later = null;
         shown = null;
         offer(r.update);
-      }
-      label(r.update ? `Version ${r.update.version} is ready` : 'Up to date');
+      } else progress(r.downloading);
+      label(r.update ? `Version ${r.update.version} is ready`
+        : r.downloading ? `Downloading ${r.downloading.version}`
+          : r.error ? 'Couldn’t check' : 'Up to date');
     } catch {
       label('Couldn’t check');
     }

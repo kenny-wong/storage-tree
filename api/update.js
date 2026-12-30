@@ -1,4 +1,5 @@
-// POST /api/update/check: looks for a new version now.
+// POST /api/update/check: looks for a new version now, in the updates folder
+// and on GitHub; a newer release starts downloading.
 // POST /api/update/install { force? }: installs the new version that is waiting
 // and reopens the app (409 while copies run, unless force; 404 when there's
 // none). The desktop app hands in the updater (electron/main.js); without one,
@@ -7,7 +8,7 @@
 import { fail, ok } from '../lib/http.js';
 import { runningTasks } from '../lib/tasks.js';
 
-let updates = null; // { ready(), check(), install({ reopen }), quit() }
+let updates = null; // { ready(), look(), downloading(), install({ reopen }), quit() }
 
 export function setUpdates(value) {
   updates = value;
@@ -15,12 +16,13 @@ export function setUpdates(value) {
 
 const shown = (offer) => (offer ? { version: offer.version, notes: offer.notes } : null);
 
-/** Parts of GET /api/version: whether this copy can update itself, and the newer version waiting, or null. */
-export const updateState = () => ({ updates: Boolean(updates), update: shown(updates?.ready()) });
+/** Parts of GET /api/version: whether this copy can update itself, the newer version waiting, and the one downloading. */
+export const updateState = () => ({ updates: Boolean(updates), update: shown(updates?.ready()), downloading: updates?.downloading() ?? null });
 
 export async function checkUpdate() {
   if (!updates) return ok({ supported: false, update: null });
-  return ok({ supported: true, update: shown(await updates.check()) });
+  const { update, error } = await updates.look();
+  return ok({ supported: true, update: shown(update), downloading: updates.downloading(), error });
 }
 
 export async function installUpdate({ body }) {

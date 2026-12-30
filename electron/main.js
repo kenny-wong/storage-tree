@@ -2,8 +2,9 @@
 // own process and shows the page in its own window. adb comes with the
 // installer (resources/adb); a platform-tools adb already on this PC is
 // preferred, so two different adb versions don't keep restarting each other's server.
-// A new version left by `npm run dist` in the updates folder is offered in the
-// page ("Restart now") and installed silently: lib/app-update.js.
+// A newer version, downloaded from GitHub or left by `npm run dist` in the
+// updates folder, is offered in the page ("Restart now") and installed
+// silently: lib/app-update.js.
 
 process.env.UV_THREADPOOL_SIZE ??= '16';
 
@@ -19,7 +20,7 @@ import { linkAction, windowKey } from './links.js';
 
 // require, not import: the Windows 8.1 build's Electron 22 can't import
 // 'electron' from a module.
-const { app, BrowserWindow, Menu, dialog, shell } = createRequire(import.meta.url)('electron');
+const { app, BrowserWindow, Menu, dialog, net, shell } = createRequire(import.meta.url)('electron');
 
 const NAME = 'Storage Tree';
 // 8850 is `npm start`'s, so the installed app and a development copy can run beside it.
@@ -118,11 +119,13 @@ async function start() {
   const updates = wanted && !process.env.STORAGE_TREE_NO_UPDATES ? updatesFolder() : null;
   if (updates) {
     const { setUpdates } = await import('../api/update.js');
-    updater = createUpdater({ dir: updates, current: app.getVersion() });
+    // Electron's fetch, so a proxy set in Windows is used.
+    updater = createUpdater({ dir: updates, current: app.getVersion(), fetch: (url, options) => net.fetch(url, options) });
     updater.start();
     setUpdates({
       ready: updater.ready,
-      check: updater.check,
+      look: updater.look,
+      downloading: updater.downloading,
       install: updater.install,
       quit: () => {
         quitting = true;

@@ -30,7 +30,7 @@ export function releaseNotes({ version, whatsNew, hash, adb }) {
 
 **Needs:** Windows 10 or 11 (64-bit). adb, which reads the phone, comes with the installer. For a phone, turn on USB debugging or Wireless debugging first; the [README](https://github.com/${REPO}#phones) has the steps.
 
-There are no automatic updates: download a newer installer from Releases and run it over the old one.
+**Updates:** from 1.21.0 the installed app looks here for a newer version, downloads it and offers **Restart now**; closing the app installs it too. An older copy needs this installer run over it once.
 
 ## Check the download
 
