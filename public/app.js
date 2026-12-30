@@ -20,6 +20,7 @@ const PHONE_PATH_KEY = 'storage-tree:phone-path:v1';
 const SAVE_DEST_KEY = 'storage-tree:save-dest:v1';
 const SAVE_VOL_KEY = 'storage-tree:save-vol:v1'; // the serial number of that folder's drive
 const WIFI_ADDRESS_KEY = 'storage-tree:wifi-address:v1';
+const DAY_MS = 24 * 3_600_000;
 const AUTO_ADMIN_KEY = 'storage-tree:auto-admin:v1'; // '1' or '0'; on unless turned off
 const TREE_SORT_KEY = 'storage-tree:tree-sort:v1'; // { by: size|date|name|count, desc }
 const SCAN_SIZES_KEY = 'storage-tree:scan-sizes:v1'; // items each place held when last scanned, for the progress bar
@@ -85,6 +86,7 @@ const state = {
   tasks: [],
   taskTimer: null,
   sort: readTreeSort(), // the folder list's order; the server picks and orders each folder's rows by it
+  restoring: true, // until the server has said which results it kept
 };
 
 function readTreeSort() {
@@ -113,6 +115,11 @@ function switchView(from, to) {
   state.expanded = v?.expanded ?? new Set([0]);
   state.selected = v?.selected ?? 0;
   state.back = v?.back ?? [];
+  showView(v?.sort);
+}
+
+/** Draws the tab's result as the state now has it; `sort` is the order its folders were loaded in. */
+function showView(sort) {
   renderBack();
   $('results').hidden = true;
   $('folder-about').hidden = true;
@@ -126,10 +133,30 @@ function switchView(from, to) {
   if (state.scan.state === 'scanning') poll(); // it kept running on the server while the other tab was open
   else if (state.scan.root) {
     showResults(state.selected).catch((err) => showStatusError(err.message));
-    if (v.sort !== sortTag()) resort(); // the order was changed on the other tab
+    if (sort !== sortTag()) resort(); // the order was changed on the other tab
   }
   if (state.scan.admin?.state === 'running') pollAdmin(state.scan.id);
   if (state.scan.update?.state === 'running') pollUpdate(state.scan.id);
+}
+
+/**
+ * The last result of each tab, as the app still has it: kept on this PC, so it
+ * is there after the app was closed, updated or the page reloaded.
+ */
+async function restoreScans() {
+  try {
+    const { scans } = await api('/api/scans');
+    for (const scan of scans) {
+      const view = { scan, nodes: new Map(), expanded: new Set([0]), selected: 0, back: [], sort: sortTag() };
+      if (state.mode !== scan.source) views[scan.source] ??= view;
+      else if (!state.scan) { // not one the user has started meanwhile
+        state.scan = scan;
+        showView(view.sort);
+      }
+    }
+  } catch { /* nothing kept can be shown: the tabs start empty */ }
+  state.restoring = false;
+  renderStart();
 }
 
 function setMode(mode) {
@@ -567,7 +594,10 @@ function renderStart() {
   let title;
   let text;
   let buttons = [];
-  if (state.mode === 'local') {
+  if (state.restoring) {
+    title = 'Opening your last result…';
+    text = '';
+  } else if (state.mode === 'local') {
     // The folder scanned last comes first, then the drives.
     const same = (p) => p.replace(/\\+$/, '').toLowerCase();
     const last = store.get(LOCAL_PATH_KEY);
@@ -682,6 +712,7 @@ async function pollAdmin(id) {
 function phoneGapLine(s) {
   const root = state.nodes.get(0);
   if (s.source !== 'phone' || s.state !== 'done' || !isWholeShared(s.path) || !root) return null;
+  if (Date.now() - s.asOf > DAY_MS) return null; // today's used space against an old scan would mislead
   if (!state.storage || state.storageSerial !== s.serial) return null;
   const used = phoneUsed(state.storage);
   const g = notScanned({ used, scanned: s.root?.size, categories: state.storage.categories, appDirs: appDirsSize(root) });
@@ -1120,13 +1151,15 @@ const whatText = (item) => (item.kind === 'dir'
 /** Asks before deleting; the dialog says whether it can be undone. */
 function confirmDelete(item) {
   const local = state.scan.source === 'local';
+  // An old result doesn't show what has been added to the folder since.
+  const since = item.kind === 'dir' && isOld(state.scan) ? ` This result was read ${ageText(Date.now() - state.scan.asOf)}: anything added to the folder since then is deleted too.` : '';
   deleteDialog({
     title: local ? `Move this ${item.kind === 'dir' ? 'folder' : 'file'} to the Recycle Bin?` : `Delete this ${item.kind === 'dir' ? 'folder' : 'file'} from the phone?`,
     path: item.path,
     what: whatText(item),
-    warn: local
+    warn: (local
       ? 'You can restore it from the Recycle Bin. Windows asks first if it is too big for the bin.'
-      : `A phone has no Recycle Bin: this can’t be undone.${item.kind === 'dir' ? ' Everything in the folder is deleted.' : ''}`,
+      : `A phone has no Recycle Bin: this can’t be undone.${item.kind === 'dir' ? ' Everything in the folder is deleted.' : ''}`) + since,
     local,
     async run(close) {
       try {
@@ -1646,6 +1679,7 @@ function init() {
   window.addEventListener('focus', drivesAgain);
   $('mode-local').addEventListener('click', drivesAgain);
   setMode(['phone', 'browse'].includes(store.get(MODE_KEY)) ? store.get(MODE_KEY) : 'local');
+  restoreScans();
 }
 
 init();

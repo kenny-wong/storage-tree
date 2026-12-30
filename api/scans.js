@@ -9,7 +9,7 @@ import { fail, idParam, lastModified, ok } from '../lib/http.js';
 import { formatBytes } from '../public/format.js';
 import { pullPlan, pullToPc } from '../lib/pull.js';
 import { recycle, removeOnPhone } from '../lib/remove.js';
-import { cancelScan, forget, getScan, protectedFolders, canUpdate, scanStatus, sizeProtected, startScan, updateScan } from '../lib/scans.js';
+import { cancelScan, forget, getScan, keepScan, latestScans, protectedFolders, canUpdate, scanStatus, sizeProtected, startScan, updateScan } from '../lib/scans.js';
 import { startTask, taskStatus } from '../lib/tasks.js';
 import { childrenOf, crumbs, SORTS, fileTypes, largestFiles } from '../lib/tree.js';
 import { statfs } from '../lib/statfs.js';
@@ -49,6 +49,11 @@ export function create({ body }) {
 function scanParam(params) {
   const scan = getScan(idParam(params.id));
   return scan ?? null;
+}
+
+/** The newest scan of this PC and of a phone, including those kept from before the app was restarted. */
+export async function latest() {
+  return ok({ scans: (await latestScans()).map(scanStatus) });
 }
 
 export function status({ params }) {
@@ -203,6 +208,7 @@ export async function removeItem({ params, body }) {
         st = await lstat(path);
       } catch {
         forget();
+        keepScan(scan);
         return fail(404, 'gone', `${path} is no longer there.`);
       }
       if (st.isSymbolicLink() || st.isDirectory() !== !file) return fail(409, 'changed', `${path} has changed since the scan; scan again.`);
@@ -216,6 +222,7 @@ export async function removeItem({ params, body }) {
     return fail(409, 'not-deleted', e.message);
   }
   forget();
+  keepScan(scan);
   return ok({ ok: true, path, size, parent: file ? d.id : d.parent.id, recycled: scan.source === 'local', scan: scanStatus(scan) });
 }
 

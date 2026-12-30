@@ -15,6 +15,8 @@ import * as scans from './api/scans.js';
 import * as tasks from './api/tasks.js';
 import * as browse from './api/browse.js';
 import * as update from './api/update.js';
+import { keepScans } from './lib/scans.js';
+import { scansDir } from './lib/scan-store.js';
 import { homedir } from 'node:os';
 
 export const PORT = Number(process.env.PORT) || 8850;
@@ -36,6 +38,7 @@ const ROUTES = [
   ['POST', '/api/wireless/pair', sources.pair],
   ['POST', '/api/wireless/connect', sources.connect],
   ['POST', '/api/wireless/disconnect', sources.disconnect],
+  ['GET', '/api/scans', scans.latest],
   ['POST', '/api/scans', scans.create],
   ['GET', '/api/scans/:id', scans.status],
   ['POST', '/api/scans/:id/cancel', scans.cancel],
@@ -138,6 +141,7 @@ export function createApp({ port = PORT } = {}) {
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === normalize(process.argv[1])) {
   for (const sig of ['SIGINT', 'SIGTERM', 'SIGBREAK']) process.on(sig, () => process.exit(0));
+  keepScans(scansDir());
   const server = createApp();
   server.listen(PORT, '127.0.0.1', () => {
     const address = `http://127.0.0.1:${PORT}/`;

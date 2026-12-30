@@ -44,6 +44,7 @@ const devIcon = fileURLToPath(new URL('../build/icon.png', import.meta.url));
 let win = null;
 let updater = null;
 let quitting = false;
+let scanSaves = null; // lib/scans.js, once loaded: results still being written are waited for before quitting
 
 /** The first port from `port` that nothing else listens on (the page's saved settings are per port, so it stays put when free). */
 function freePort(port, tries = 20) {
@@ -106,6 +107,9 @@ function openWindow(address, runningTasks, dragCopies) {
 async function start() {
   Menu.setApplicationMenu(null);
   const { createApp } = await import('../server.js');
+  scanSaves = await import('../lib/scans.js');
+  const { scansDir } = await import('../lib/scan-store.js');
+  scanSaves.keepScans(scansDir());
   const { runningTasks } = await import('../lib/tasks.js');
   const { setFolderPicker } = await import('../lib/pick-folder.js');
   setFolderPicker(async ({ start, title }) => {
@@ -126,7 +130,10 @@ async function start() {
       ready: updater.ready,
       look: updater.look,
       downloading: updater.downloading,
-      install: updater.install,
+      install: async (options) => {
+        await scanSaves.saveScansNow();
+        return updater.install(options);
+      },
       quit: () => {
         quitting = true;
         app.exit(0); // not quit(): the page has already asked about running copies
@@ -152,12 +159,15 @@ if (!app.requestSingleInstanceLock()) {
     win.focus();
   });
   app.on('window-all-closed', () => app.quit());
-  // Closing the app with a new version waiting installs it (silently, without reopening).
+  // Closing the app first finishes saving the results, then installs a new
+  // version that is waiting (silently, without reopening).
   app.on('will-quit', (event) => {
-    if (quitting || !updater?.ready()) return;
+    if (quitting || (!scanSaves?.scansUnsaved() && !updater?.ready())) return;
     event.preventDefault();
     quitting = true;
-    updater.install({ reopen: false })
+    app.releaseSingleInstanceLock(); // the window is gone: opening the app again must work meanwhile
+    Promise.resolve(scanSaves?.saveScansNow())
+      .then(() => (updater?.ready() ? updater.install({ reopen: false }) : null))
       .catch((err) => console.error('Installing the new version on closing', err))
       .finally(() => app.exit(0));
   });
