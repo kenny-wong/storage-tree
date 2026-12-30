@@ -13,7 +13,7 @@ const NOTES_KEY = 'storage-tree:day-notes:v1'; // names and icons given to days
 const SAVE_DEST_KEY = 'storage-tree:save-dest:v1'; // the Save dialog's folder, kept by app.js
 const SAVE_VOL_KEY = 'storage-tree:save-vol:v1'; // and its drive's serial number
 const HOME = '/storage/emulated/0/DCIM/Camera';
-const VIEWS = { large: { w: 204, h: 206 }, medium: { w: 132, h: 142 }, list: { w: 300, h: 34 }, details: { w: Infinity, h: 36 } };
+const VIEWS = { large: { w: 204, h: 222 }, medium: { w: 132, h: 158 }, list: { w: 300, h: 34 }, details: { w: Infinity, h: 36 } };
 const BATCH = 32; // previews in one request
 const LANES = 2; // requests at once
 const MAX_THUMBS = 3000;
@@ -466,7 +466,10 @@ export function initBrowse({ $, h, api, store, toast, showMenu, deleteDialog, sa
     const dims = m?.[0] ? `${m[0]} × ${m[1]}` : '';
     const tip = [e.name, typeName(e), e.dir ? '' : formatBytes(e.size), formatWhen(e.mtime), dims].filter(Boolean).join('\n');
     const el = h('div', { class: `b-cell${set.view === 'details' ? ' b-cols' : ''}`, role: 'option', title: tip, draggable: 'true', 'data-name': e.name });
-    el.append(h('div', { class: 'b-name' }, art(e), h('span', { class: 'b-label' }, e.name)));
+    const tile = set.view === 'large' || set.view === 'medium';
+    // A folder's line stays empty, so its picture is as tall as a file's.
+    el.append(h('div', { class: 'b-name' }, art(e), h('span', { class: 'b-label' }, e.name),
+      tile ? h('span', { class: 'b-size' }, e.dir ? '\u00a0' : formatBytes(e.size)) : null));
     if (set.view === 'details') {
       el.append(h('div', { class: 'c-date' }, formatWhen(e.mtime)), h('div', { class: 'c-type' }, typeName(e)),
         h('div', { class: 'num c-size' }, e.dir ? '' : formatBytes(e.size)), h('div', { class: 'num c-dims' }, dims), h('div', { class: 'num c-length' }, formatLength(m?.[2])));
