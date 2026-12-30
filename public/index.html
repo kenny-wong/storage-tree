@@ -13,13 +13,25 @@
     <div class="brand">
       <img src="icon.svg" alt="" width="26" height="26">
       <h1>Storage Tree</h1>
-      <span class="version" id="version">v1.21.0</span>
+      <span class="version" id="version">v1.22.0</span>
       <button type="button" class="ghost check-update" id="check-update" hidden>Check for updates</button>
     </div>
+    <svg hidden xmlns="http://www.w3.org/2000/svg">
+      <symbol id="i-pc" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></symbol>
+      <symbol id="i-phone" viewBox="0 0 24 24"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M11 18h2"/></symbol>
+      <symbol id="i-scan" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 20 20"/></symbol>
+      <symbol id="i-browse" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+    </svg>
     <div class="modes" role="tablist" aria-label="What to look at">
-      <button type="button" role="tab" id="mode-local" aria-selected="true">This PC</button>
-      <button type="button" role="tab" id="mode-phone" aria-selected="false">Phone</button>
-      <button type="button" role="tab" id="mode-browse" aria-selected="false">Browse phone</button>
+      <div class="mode-group" role="presentation">
+        <span class="mode-device" aria-hidden="true"><svg class="icon"><use href="#i-pc"/></svg>PC</span>
+        <button type="button" role="tab" id="mode-local" aria-selected="true" aria-label="Scan this PC" title="Scan this PC"><svg class="icon" aria-hidden="true"><use href="#i-scan"/></svg>Scan</button>
+      </div>
+      <div class="mode-group" role="presentation">
+        <span class="mode-device" aria-hidden="true"><svg class="icon"><use href="#i-phone"/></svg>Phone</span>
+        <button type="button" role="tab" id="mode-phone" aria-selected="false" aria-label="Scan phone" title="Scan the phone"><svg class="icon" aria-hidden="true"><use href="#i-scan"/></svg>Scan</button>
+        <button type="button" role="tab" id="mode-browse" aria-selected="false" aria-label="Browse phone" title="Browse the phone’s folders"><svg class="icon" aria-hidden="true"><use href="#i-browse"/></svg>Browse</button>
+      </div>
     </div>
   </header>
 

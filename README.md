@@ -28,7 +28,7 @@ The installed app [updates itself](#updates) from 1.21.0 on. To update an older 
 
 ### 2. See what fills this PC
 
-1. On **This PC**, click a drive, or type a folder and press **Scan**. Results fill in while it scans.
+1. On **PC → Scan** (at the top right), click a drive, or type a folder and press **Scan**. Results fill in while it scans.
 2. Look for big boxes in the treemap. Click a folder to open it; the path above the list takes you back up. The list starts biggest first; click **Name**, **Size**, **Files** or **Modified** above it to sort by that instead (click again to reverse it), for example to find what changed most recently.
 3. Switch between **Folders**, **Largest files** and **File types** above the treemap. Each shows the folder you have open.
 
@@ -46,7 +46,7 @@ Right-click a file or folder (in the lists or the treemap), or use its **⋯** b
 ### 4. Scan a phone
 
 1. Turn on USB debugging and connect the phone ([how](#phones)).
-2. Choose **Phone** at the top right. Your phone and its storage appear by themselves, also when you plug it in later.
+2. Choose **Phone → Scan** at the top right. Your phone and its storage appear by themselves, also when you plug it in later.
 3. Press **Scan phone**.
 
 ![A scanned phone: space by kind at the top, then folders with coloured tags and a treemap](docs/images/phone.png)
@@ -78,7 +78,7 @@ Files already there with the same size are skipped, so you can save again to fin
 
 ### 6. Browse a phone's photos and files
 
-Choose **Browse phone** at the top right. No scan is needed: folders open one at a time, with previews of photos and videos.
+Choose **Phone → Browse** at the top right. No scan is needed: folders open one at a time, with previews of photos and videos.
 
 ![A phone's Camera folder in the Browse tab: large previews of photos and videos grouped by day, one day given a star and a name, with places on the left and years and months down the scroll bar](docs/images/browse.png)
 
