@@ -11,6 +11,7 @@ import { initBrowse } from './browse.js';
 import { followDrive, letterOf } from './pc-drives.js';
 import { initUpdate } from './update.js';
 import { ageText, clockText, isStale } from './staleness.js';
+import { BASIS, remember, scanProgress } from './scan-progress.js';
 
 const $ = (id) => document.getElementById(id);
 const MODE_KEY = 'storage-tree:mode:v1';
@@ -21,6 +22,7 @@ const SAVE_VOL_KEY = 'storage-tree:save-vol:v1'; // the serial number of that fo
 const WIFI_ADDRESS_KEY = 'storage-tree:wifi-address:v1';
 const AUTO_ADMIN_KEY = 'storage-tree:auto-admin:v1'; // '1' or '0'; on unless turned off
 const TREE_SORT_KEY = 'storage-tree:tree-sort:v1'; // { by: size|date|name|count, desc }
+const SCAN_SIZES_KEY = 'storage-tree:scan-sizes:v1'; // items each place held when last scanned, for the progress bar
 
 const store = {
   get(k) { try { return localStorage.getItem(k); } catch { return null; } },
@@ -116,6 +118,7 @@ function switchView(from, to) {
   $('folder-about').hidden = true;
   if (!state.scan) {
     $('status').hidden = true;
+    renderProgress();
     $('crumbs').replaceChildren();
     return;
   }
@@ -367,6 +370,7 @@ async function poll() {
     const s = await api(`/api/scans/${id}`);
     if (state.scan?.id !== id) return;
     state.scan = s;
+    if (s.state === 'done') store.set(SCAN_SIZES_KEY, JSON.stringify(remember(scanSizes(), s)));
     renderStatus();
     if (s.state === 'scanning') {
       state.pollTimer = setTimeout(poll, 400);
@@ -427,6 +431,39 @@ function showStatusError(message) {
   box.hidden = false;
   box.className = 'status failed';
   box.replaceChildren(h('span', {}, message));
+  $('scan-progress').hidden = true;
+}
+
+/* ---------- the progress bar ---------- */
+
+function scanSizes() {
+  try {
+    return JSON.parse(store.get(SCAN_SIZES_KEY)) ?? {};
+  } catch {
+    return {}; // damaged: no estimates until the next scan
+  }
+}
+
+// The bar is not part of the status box, which is rebuilt on every poll: its movement would start again each time.
+function renderProgress() {
+  const s = state.scan;
+  const p = s && scanProgress(s, { sizes: scanSizes(), drives, storage: state.storageSerial === s.serial ? state.storage : null });
+  const box = $('scan-progress');
+  const track = $('scan-track');
+  const fill = $('scan-fill');
+  box.hidden = !p;
+  if (!p) {
+    fill.style.width = '';
+    return;
+  }
+  const known = p.fraction != null;
+  const percent = known ? Math.floor(p.fraction * 100) : null;
+  track.classList.toggle('unknown', !known);
+  fill.style.width = known ? `${percent}%` : '';
+  if (known) track.setAttribute('aria-valuenow', String(percent));
+  else track.removeAttribute('aria-valuenow');
+  $('scan-percent').textContent = known ? `${p.by === 'folders' ? '' : 'about '}${percent}%` : s.state === 'scanning' ? 'First scan here: no estimate' : '';
+  box.title = known ? BASIS[p.by] : '';
 }
 
 function renderStatus() {
@@ -475,6 +512,7 @@ function renderStatus() {
       h('ul', {}, s.errors.map((e) => h('li', { title: e.code }, `${e.path} — ${errorReason(e.code)}`)))));
   }
   box.replaceChildren(...parts);
+  renderProgress();
   const newList = box.querySelector('details.errors ul');
   if (newList && scrollTop) newList.scrollTop = scrollTop;
 }

@@ -171,6 +171,13 @@ button { cursor: pointer; }
 .status.failed { background: var(--err-bg); color: var(--err-text); }
 .status .spin { width: 14px; height: 14px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
+.scan-progress { display: flex; align-items: center; gap: 12px; padding: 12px 16px 0; background: var(--panel); font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.scan-progress[hidden] { display: none; }
+.scan-progress:not([hidden]) + .status { padding-top: 6px; }
+.scan-track { flex: 1; height: 8px; border-radius: 4px; background: var(--panel-2); overflow: hidden; }
+.scan-track > i { display: block; width: 0; height: 100%; border-radius: 4px; background: var(--accent); transition: width 0.4s linear; }
+.scan-track.unknown > i { width: 30%; transition: none; animation: slide 1.4s ease-in-out infinite; }
+@keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
 .status details { flex-basis: 100%; color: var(--muted); font-size: 13px; }
 .status .incomplete { flex-basis: 100%; }
 .status .gap { flex-basis: 100%; color: var(--muted); font-size: 13px; }

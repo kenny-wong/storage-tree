@@ -39,7 +39,10 @@ test('a quick update of a PC folder ends as a full scan would, keeping folder id
   const since = Date.now();
   await scanLocal({ root, tree });
   tree.finish();
-  const same = await localChanges({ tree, since });
+  const counts = [];
+  const same = await localChanges({ tree, since, onProgress: (done, total) => counts.push([done, total]) });
+  assert.ok(counts.length > 1, 'progress is reported');
+  assert.deepEqual(counts.at(-1), [counts.length, counts.length]);
   assert.equal(same.listed.length, 0, 'unchanged folders aren’t read again');
   assert.deepEqual(applyChanges(tree, same), { folders: 0, bytes: 0 });
   const keepId = tree.root.sub.get('keep').id;
@@ -137,7 +140,9 @@ test('a quick update of a phone folder asks only about what changed', async () =
   files['/s/Movies/film.mp4'] = file(BIG_FILE + 5, 190); // written to: its folder keeps its date
 
   const phone = fakePhone(files);
-  const changes = await phoneChanges({ adb: 'adb', serial: 'P', root: '/s', tree, since: 5000, spawnAdb: phone.spawnAdb });
+  const counts = [];
+  const changes = await phoneChanges({ adb: 'adb', serial: 'P', root: '/s', tree, since: 5000, spawnAdb: phone.spawnAdb, onProgress: (done, total) => counts.push([done, total]) });
+  assert.deepEqual(counts.at(-1), [counts.length, counts.length], 'every path asked about is counted once');
   assert.deepEqual(phone.asked.map(([what, p]) => [what, what === 'known' ? p.length : [...p].sort()]), [['known', 6], ['list', ['/s', '/s/DCIM']], ['below', ['/s/New']]]);
   assert.equal(changes.phoneNow, 5000);
   assert.deepEqual(applyChanges(tree, changes), { folders: 3, bytes: 20 + 3 + 5 - 5 });
