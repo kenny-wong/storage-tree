@@ -229,8 +229,10 @@ main { flex: 1; display: flex; flex-direction: column; min-height: 0; padding: 1
 .row:hover .actions button, .row.sel .actions button { visibility: visible; }
 
 .map-pane { padding: 0; }
-.map-head { display: flex; justify-content: space-between; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--panel-2); font-size: 13px; }
-.map-head strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.map-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--panel-2); font-size: 13px; }
+.map-head strong { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.map-head button { flex: none; padding: 3px 9px; font-size: 12px; white-space: nowrap; }
+.map-head button:disabled { opacity: 0.4; cursor: default; border-color: var(--line); }
 .map-head span { color: var(--muted); white-space: nowrap; }
 .map-wrap { position: relative; flex: 1; min-height: 300px; }
 .map-wrap canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: pointer; }

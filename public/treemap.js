@@ -16,15 +16,31 @@ function worst(row, side, scale) {
   return Math.max((s2 * max) / sum2, sum2 / (s2 * min));
 }
 
+const sumOf = (list) => list.reduce((s, it) => s + it.size, 0);
+
 /**
- * Lays out `items` (each with a numeric `size`, biggest first is best) in the
- * rectangle { x, y, w, h }. Returns [{ item, x, y, w, h }]; items of size 0
- * are left out.
+ * Lays out `items` (each with a numeric `size`) in the rectangle { x, y, w, h },
+ * biggest first from the top left. Returns [{ item, x, y, w, h }]; items of
+ * size 0 are left out. The lumped row for the rest (kind 'more') comes last,
+ * however big it is, so real files and folders are always shown first.
  */
 export function squarify(items, rect) {
   const list = items.filter((it) => it.size > 0).sort((a, b) => b.size - a.size);
+  const own = list.filter((it) => it.kind !== 'more');
+  const rest = list.filter((it) => it.kind === 'more');
+  if (!own.length || !rest.length || rect.w <= 0 || rect.h <= 0) return lay(list, rect);
+  const share = sumOf(own) / sumOf(list);
+  const { x, y, w, h } = rect;
+  const [first, last] = w >= h
+    ? [{ x, y, w: w * share, h }, { x: x + w * share, y, w: w * (1 - share), h }]
+    : [{ x, y, w, h: h * share }, { x, y: y + h * share, w, h: h * (1 - share) }];
+  return [...lay(own, first), ...lay(rest, last)];
+}
+
+/** The squarified layout of a list already in order. */
+function lay(list, rect) {
   const out = [];
-  const total = list.reduce((s, it) => s + it.size, 0);
+  const total = sumOf(list);
   if (!total || rect.w <= 0 || rect.h <= 0) return out;
   const scale = (rect.w * rect.h) / total;
   let { x, y, w, h } = rect;

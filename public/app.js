@@ -73,6 +73,7 @@ const state = {
   nodes: new Map(), // folder id -> { …folder, children } (depth 2)
   expanded: new Set([0]),
   selected: 0,
+  back: [], // folders opened before this one, for the Back button
   tab: 'tree',
   storage: null, // phone storage summary
   storageSerial: null,
@@ -102,13 +103,15 @@ const nodeQuery = () => `depth=3&sort=${state.sort.by}&desc=${state.sort.desc ? 
 const views = { local: null, phone: null, browse: null };
 
 function switchView(from, to) {
-  views[from] = state.scan ? { scan: state.scan, nodes: state.nodes, expanded: state.expanded, selected: state.selected, sort: sortTag() } : null;
+  views[from] = state.scan ? { scan: state.scan, nodes: state.nodes, expanded: state.expanded, selected: state.selected, back: state.back, sort: sortTag() } : null;
   clearTimeout(state.pollTimer);
   const v = views[to];
   state.scan = v?.scan ?? null;
   state.nodes = v?.nodes ?? new Map();
   state.expanded = v?.expanded ?? new Set([0]);
   state.selected = v?.selected ?? 0;
+  state.back = v?.back ?? [];
+  renderBack();
   $('results').hidden = true;
   $('folder-about').hidden = true;
   if (!state.scan) {
@@ -328,6 +331,8 @@ async function startScan(body) {
     state.nodes.clear();
     state.expanded = new Set([0]);
     state.selected = 0;
+    state.back = [];
+    renderBack();
     $('results').hidden = true;
     renderStart();
     renderStatus();
@@ -690,11 +695,41 @@ async function select(nid) {
   if (state.tab === 'types') renderTypes();
 }
 
+/** Opens a folder the user picked, remembering the one left for Back. */
+function go(nid) {
+  if (nid !== state.selected) {
+    state.back.push(state.selected);
+    renderBack();
+  }
+  return select(nid);
+}
+
+/** Returns to the folder open before; folders deleted since are passed over. */
+async function goBack() {
+  const { back } = state;
+  const from = state.selected;
+  while (back.length && state.back === back) {
+    const nid = back.pop();
+    if (nid === from) continue;
+    try {
+      await select(nid);
+      break;
+    } catch {
+      state.selected = from;
+    }
+  }
+  renderBack();
+}
+
+function renderBack() {
+  $('map-back').disabled = !state.back.length;
+}
+
 function renderCrumbs(n) {
   const nav = $('crumbs');
   nav.replaceChildren(...n.crumbs.flatMap((c, i) => [
     i ? h('span', { class: 'sep', 'aria-hidden': 'true' }, '›') : null,
-    h('button', { type: 'button', 'aria-current': i === n.crumbs.length - 1 ? 'page' : null, title: c.name, onclick: () => select(c.id) }, c.name),
+    h('button', { type: 'button', 'aria-current': i === n.crumbs.length - 1 ? 'page' : null, title: c.name, onclick: () => go(c.id) }, c.name),
   ]).filter(Boolean));
 }
 
@@ -828,7 +863,7 @@ function dirRow(c, depth, parentSize, loaded, path) {
   const canOpen = !c.empty;
   const item = dirItem(c, path);
   const info = folderInfo(path);
-  return h('div', { class: `row tree-cols dir-row${state.selected === c.id ? ' sel' : ''}`, role: 'treeitem', 'aria-expanded': canOpen ? String(open) : null, onclick: () => select(c.id), ondblclick: () => toggle(c.id), oncontextmenu: (e) => openMenu(e, item) },
+  return h('div', { class: `row tree-cols dir-row${state.selected === c.id ? ' sel' : ''}`, role: 'treeitem', 'aria-expanded': canOpen ? String(open) : null, onclick: () => go(c.id), ondblclick: () => toggle(c.id), oncontextmenu: (e) => openMenu(e, item) },
     h('div', { class: 'name', style: `padding-left:${depth * 16}px` },
       h('button', { type: 'button', class: `caret${canOpen ? '' : ' blank'}`, 'aria-expanded': String(open), 'aria-label': open ? 'Collapse' : 'Expand', onclick: (e) => { e.stopPropagation(); toggle(c.id); } }, caretSvg()),
       h('i', { class: 'dot', style: 'background:var(--k-dir);outline:1px solid var(--line)' }),
@@ -979,7 +1014,7 @@ function actionsFor(item) {
   const scanning = state.scan.state === 'scanning'; // deleting or copying waits until the scan is finished
   const updating = state.scan.update?.state === 'running';
   const out = [];
-  if (item.kind === 'dir') out.push({ label: 'Open here', run: () => select(item.dirId) });
+  if (item.kind === 'dir') out.push({ label: 'Open here', run: () => go(item.dirId) });
   if (local) out.push({ label: 'Show in Explorer', run: () => (item.kind === 'dir' ? reveal(item.dirId) : reveal(item.dirId, item.name)) });
   else if (!scanning) out.push({ label: 'Save to PC…', run: () => openSave(item) });
   if (scanning) out.push({ label: local ? 'Delete: after the scan' : 'Save and delete: after the scan', disabled: true, run: () => {} });
@@ -1391,7 +1426,7 @@ function drawMap() {
       }
     }
   };
-  layout(n.children, { x: 0, y: 0, w, h: hgt }, 0, n.id);
+  layout(n.map ?? n.children, { x: 0, y: 0, w, h: hgt }, 0, n.id);
 }
 
 /** Many small files drawn as one box: fine diagonal lines over the colour, so it reads as a crowd, not one big file. */
@@ -1457,8 +1492,8 @@ function onMapClick(ev) {
   if (!found) return;
   // Open the outermost folder under the pointer (the one in this folder), or the inner one when clicked directly.
   const { c, parentId } = found.hit;
-  if (c.kind === 'dir') select(c.id);
-  else if (c.kind === 'more' && parentId !== state.selected) select(parentId);
+  if (c.kind === 'dir') go(c.id);
+  else if (c.kind === 'more' && parentId !== state.selected) go(parentId);
 }
 
 /** Right-click on the treemap: the same menu as the lists, for the box under the pointer. */
@@ -1476,7 +1511,7 @@ function mapPathOf(id) {
   const n = state.nodes.get(state.selected);
   if (!n) return '';
   if (id === n.id) return n.path;
-  for (const c of n.children) {
+  for (const c of n.map ?? n.children) {
     if (c.id === id) return joinPath(n.path, c.name);
     for (const g of c.children ?? []) if (g.id === id) return joinPath(joinPath(n.path, c.name), g.name);
   }
@@ -1522,6 +1557,19 @@ function init() {
   $('map').addEventListener('mouseleave', () => { $('tip').hidden = true; });
   $('map').addEventListener('click', onMapClick);
   $('map').addEventListener('contextmenu', onMapMenu);
+  $('map-back').addEventListener('click', goBack);
+  // Alt+Left and the mouse's Back button, as on the Browse tab.
+  const noBack = () => $('results').hidden || document.querySelector('dialog[open]');
+  document.addEventListener('keydown', (e) => {
+    if (noBack() || !e.altKey || e.key !== 'ArrowLeft') return;
+    e.preventDefault();
+    goBack();
+  });
+  document.addEventListener('mouseup', (e) => {
+    if (noBack() || e.button !== 3) return;
+    e.preventDefault();
+    goBack();
+  });
   $('open-wifi').addEventListener('click', openWifi);
   $('pair-btn').addEventListener('click', async (e) => {
     const r = await wifiCall(e.currentTarget, '/api/wireless/pair', { address: $('pair-address').value, code: $('pair-code').value }, 'Pairing…');

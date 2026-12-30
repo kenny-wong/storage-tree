@@ -55,6 +55,18 @@ test('squarify leaves out empty items and copes with an empty list', () => {
   assert.equal(squarify([{ size: 0 }, { size: 5 }], { x: 0, y: 0, w: 10, h: 10 }).length, 1);
 });
 
+test('the lumped rest is drawn after every file and folder, however big it is', () => {
+  const items = [{ kind: 'more', size: 80 }, { kind: 'file', size: 5 }, { kind: 'dir', size: 9 }, { kind: 'file', size: 6 }];
+  for (const rect of [{ x: 0, y: 0, w: 600, h: 400 }, { x: 10, y: 20, w: 300, h: 500 }]) {
+    const boxes = squarify(items, rect);
+    assert.deepEqual(boxes.map((b) => b.item.size), [9, 6, 5, 80]);
+    const [biggest, rest] = [boxes[0], boxes[3]];
+    assert.deepEqual([biggest.x, biggest.y], [rect.x, rect.y]); // top left
+    assert.ok(Math.abs(rest.x + rest.w - (rect.x + rect.w)) < 1e-6 && Math.abs(rest.y + rest.h - (rect.y + rect.h)) < 1e-6); // bottom right
+    for (const b of boxes) assert.ok(Math.abs(b.w * b.h - (b.item.size / 100) * rect.w * rect.h) < 1e-6);
+  }
+});
+
 test('only this PC’s own pages may use the API', () => {
   assert.equal(allowed({ host: '127.0.0.1:8850' }, 'GET', 8850), true);
   assert.equal(allowed({ host: 'evil.example:8850' }, 'GET', 8850), false);

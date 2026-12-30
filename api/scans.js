@@ -94,6 +94,8 @@ export function node({ params, query }) {
   const limit = Math.min(5000, Math.max(1, Number(query.get('limit')) || 1000));
   const sort = SORTS.includes(query.get('sort')) ? query.get('sort') : 'size';
   const desc = query.get('desc') !== '0';
+  // The treemap always shows the biggest, so when the list's order leaves other rows past the limit it gets its own.
+  const bySize = sort === 'size' && desc;
   return ok({
     id: d.id,
     name: d.name,
@@ -104,6 +106,7 @@ export function node({ params, query }) {
     mtime: d.mtime,
     crumbs: crumbs(d),
     children: childrenOf(d, { limit, depth, sort, desc }),
+    ...(!bySize && d.sub.size + d.files.length > limit ? { map: childrenOf(d, { limit, depth }) } : {}),
     ...(insideLocked(d) ? { locked: true } : {}),
   });
 }

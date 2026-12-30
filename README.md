@@ -29,7 +29,7 @@ The installed app [updates itself](#updates) from 1.21.0 on. To update an older 
 ### 2. See what fills this PC
 
 1. On **PC → Scan** (at the top right), press a **Scan** button in the middle of the window, click a drive, or type a folder and press **Scan**. Results fill in while it scans.
-2. Look for big boxes in the treemap. Click a folder to open it; the path above the list takes you back up. The list starts biggest first; click **Name**, **Size**, **Files** or **Modified** above it to sort by that instead (click again to reverse it), for example to find what changed most recently.
+2. Look for big boxes in the treemap: the biggest are at the top left, and the many small files of a folder share one striped box at the end. Click a folder to open it; **Back** above the treemap (or Alt+Left, or the mouse’s Back button) returns to where you were, and the path above the list takes you up. The list starts biggest first; click **Name**, **Size**, **Files** or **Modified** above it to sort by that instead (click again to reverse it), for example to find what changed most recently.
 3. Switch between **Folders**, **Largest files** and **File types** above the treemap. Each shows the folder you have open.
 
 A result stays while you use the other tabs, until you scan again or close the app. The line above it says when it was read. After an hour a warning at the top says it may be outdated, with a **Quick scan** button.
