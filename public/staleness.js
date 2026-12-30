@@ -1,17 +1,9 @@
 // How old a scan's result is, in words, and when to say so (no DOM, so it is unit tested).
 
 /** A result this old may no longer match the disk or phone. */
-export const STALE_MS = 10 * 60_000;
-/** After "Keep this result", the reminder stays away this long. */
-export const QUIET_MS = 60 * 60_000;
+export const STALE_MS = 60 * 60_000;
 
 export const isStale = (asOf, now) => Boolean(asOf) && now - asOf >= STALE_MS;
-
-/** Whether to put the reminder in front of the result again. */
-export function shouldRemind({ asOf, dismissedAt = null, now }) {
-  if (!isStale(asOf, now)) return false;
-  return dismissedAt == null || dismissedAt < asOf || now - dismissedAt >= QUIET_MS;
-}
 
 /** "just now", "1 minute ago", "3 hours ago", "2 days ago". */
 export function ageText(ms) {

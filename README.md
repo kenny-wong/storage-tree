@@ -28,17 +28,14 @@ The installed app [updates itself](#updates) from 1.21.0 on. To update an older 
 
 ### 2. See what fills this PC
 
-1. On **PC → Scan** (at the top right), click a drive, or type a folder and press **Scan**. Results fill in while it scans.
+1. On **PC → Scan** (at the top right), press a **Scan** button in the middle of the window, click a drive, or type a folder and press **Scan**. Results fill in while it scans.
 2. Look for big boxes in the treemap. Click a folder to open it; the path above the list takes you back up. The list starts biggest first; click **Name**, **Size**, **Files** or **Modified** above it to sort by that instead (click again to reverse it), for example to find what changed most recently.
 3. Switch between **Folders**, **Largest files** and **File types** above the treemap. Each shows the folder you have open.
 
-A result stays while you use the other tabs, until you scan again or close the app. The line above it says when it was read. After 10 minutes it is marked **May be outdated**, and when you come back to it you are offered:
+A result stays while you use the other tabs, until you scan again or close the app. The line above it says when it was read. After an hour a warning at the top says it may be outdated, with a **Quick scan** button.
 
+- **Quick scan:** looks only for what changed and takes a few seconds: files added, removed or renamed, and changes to files over 50 MB. A smaller file changed in place needs a full scan. It works for this PC and the phone, at any time.
 - **Scan again:** reads everything afresh.
-- **Quick update:** looks only for what changed and takes a few seconds: files added, removed or renamed, and changes to files over 50 MB. A smaller file changed in place needs a full scan.
-- **Keep this result:** puts the reminder away for an hour.
-
-**Quick update** is also beside **Scan again** at any time, for this PC and the phone.
 
 Striped boxes are many small files together. **Include protected folders** also reads folders only an administrator may open, so Windows may ask for permission after the scan. Nothing is changed.
 

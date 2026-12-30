@@ -10,7 +10,7 @@ import { squarify } from './treemap.js';
 import { initBrowse } from './browse.js';
 import { followDrive, letterOf } from './pc-drives.js';
 import { initUpdate } from './update.js';
-import { ageText, clockText, isStale, shouldRemind } from './staleness.js';
+import { ageText, clockText, isStale } from './staleness.js';
 
 const $ = (id) => document.getElementById(id);
 const MODE_KEY = 'storage-tree:mode:v1';
@@ -82,7 +82,6 @@ const state = {
   tasks: [],
   taskTimer: null,
   sort: readTreeSort(), // the folder list's order; the server picks and orders each folder's rows by it
-  dismissed: new Map(), // scan id -> when "Keep this result" was pressed
 };
 
 function readTreeSort() {
@@ -112,7 +111,6 @@ function switchView(from, to) {
   state.selected = v?.selected ?? 0;
   $('results').hidden = true;
   $('folder-about').hidden = true;
-  $('stale').hidden = true;
   if (!state.scan) {
     $('status').hidden = true;
     $('crumbs').replaceChildren();
@@ -121,7 +119,7 @@ function switchView(from, to) {
   renderStatus();
   if (state.scan.state === 'scanning') poll(); // it kept running on the server while the other tab was open
   else if (state.scan.root) {
-    showResults(state.selected).then(remind, (err) => showStatusError(err.message));
+    showResults(state.selected).catch((err) => showStatusError(err.message));
     if (v.sort !== sortTag()) resort(); // the order was changed on the other tab
   }
   if (state.scan.admin?.state === 'running') pollAdmin(state.scan.id);
@@ -141,14 +139,16 @@ function setMode(mode) {
   if (mode === 'browse') $('phone-summary').hidden = true;
   $('browse').hidden = mode !== 'browse';
   if (mode !== 'local') loadDevices();
+  renderStart();
 }
 
 let drivesShown = null; // what the cards say, so an unchanged list isn't redrawn under the pointer
+let drives = [];
 
 async function loadDrives() {
   const box = $('drives');
   try {
-    const { drives } = await api('/api/drives');
+    ({ drives } = await api('/api/drives'));
     const says = drives.map((d) => `${d.path} ${formatBytes(d.free)} ${formatBytes(d.total)}`).join('|');
     if (says === drivesShown) return;
     drivesShown = says;
@@ -159,6 +159,7 @@ async function loadDrives() {
         meter(used ?? 0, d.total ?? 0, d.total && used / d.total > 0.9),
         h('small', {}, d.total != null ? `${formatBytes(d.free)} free of ${formatBytes(d.total)}` : 'Not ready'));
     }));
+    renderStart();
   } catch (err) {
     drivesShown = null;
     box.replaceChildren(h('span', { class: 'muted' }, `Drives: ${err.message}`));
@@ -188,13 +189,17 @@ let deviceTurn = 0; // the newest look for phones; older answers are dropped
 let deviceLooking = false;
 let devicesSaid = null; // what the list says now
 let chosen = null; // the phone shown
+let devicesRead = false; // whether the phone list has been answered since it was asked for
 
 /** Reads the phone list. `quiet` is the look made by itself: it changes nothing unless the phones did. */
 async function loadDevices({ quiet = false } = {}) {
   const sel = $('device');
   const turn = ++deviceTurn;
   deviceLooking = true;
-  if (!quiet) sel.replaceChildren(h('option', { value: '' }, 'Looking for phones…'));
+  if (!quiet) {
+    sel.replaceChildren(h('option', { value: '' }, 'Looking for phones…'));
+    devicesRead = false;
+  }
   try {
     const found = await api('/api/devices');
     if (turn !== deviceTurn || (quiet && found.error)) return;
@@ -207,6 +212,8 @@ async function loadDevices({ quiet = false } = {}) {
     devicesSaid = null;
     sel.replaceChildren(h('option', { value: '' }, 'Error'));
     phoneHelp('other', err.message);
+    devicesRead = true;
+    renderStart();
   } finally {
     if (turn === deviceTurn) deviceLooking = false;
   }
@@ -214,6 +221,7 @@ async function loadDevices({ quiet = false } = {}) {
 
 function showDevices({ adb, devices, error }, quiet) {
   const sel = $('device');
+  devicesRead = true;
   const before = chosen;
   state.devices = devices;
   chosen = pickDevice(devices, before);
@@ -224,10 +232,12 @@ function showDevices({ adb, devices, error }, quiet) {
     phoneHelp(adb ? 'none' : 'no-adb', error);
     $('phone-summary').hidden = true;
     if (state.mode === 'browse') browse.setDevice(null);
+    renderStart();
     return;
   }
   sel.replaceChildren(...devices.map((d) => h('option', { value: d.serial }, deviceLabel(d))));
   sel.value = chosen.serial;
+  renderStart();
   if (!quiet || phoneChanged(before, chosen)) onDeviceChange();
 }
 
@@ -242,6 +252,7 @@ function currentDevice() {
 
 async function onDeviceChange() {
   const d = currentDevice();
+  renderStart();
   if (!d) return;
   chosen = d;
   if (d.state !== 'device') {
@@ -303,6 +314,7 @@ function showAppsNow() {
   $('tab-apps').hidden = false;
   if (!state.scan) $('crumbs').replaceChildren();
   setTab('apps');
+  renderStart();
 }
 
 /* ---------- scanning ---------- */
@@ -317,7 +329,7 @@ async function startScan(body) {
     state.expanded = new Set([0]);
     state.selected = 0;
     $('results').hidden = true;
-    $('stale').hidden = true;
+    renderStart();
     renderStatus();
     poll();
   } catch (err) {
@@ -432,10 +444,15 @@ function renderStatus() {
     if (s.update?.state === 'running') {
       parts.push(h('i', { class: 'spin', 'aria-hidden': 'true' }), h('span', {}, 'Checking for changes…'));
     } else {
-      if (s.canUpdate) parts.push(h('button', { type: 'button', class: 'ghost', onclick: () => quickUpdate(s.id), title: QUICK_ABOUT }, 'Quick update'));
+      if (s.canUpdate && !isOld(s)) parts.push(h('button', { type: 'button', class: 'ghost', onclick: () => quickUpdate(s.id), title: QUICK_ABOUT }, 'Quick scan'));
       parts.push(h('button', { type: 'button', class: 'ghost', onclick: scanAgain }, 'Scan again'));
     }
-    parts.push(h('div', { class: 'asof', id: 'asof' }, asOfParts(s)));
+    // An old result warns at the very top; a newer one just says when it was read.
+    if (isOld(s)) {
+      parts.unshift(h('div', { class: 'stale-bar', id: 'age', role: 'status' },
+        h('span', { id: 'age-text' }, ageParts(s)),
+        s.canUpdate ? h('button', { type: 'button', class: 'primary', onclick: () => quickUpdate(s.id), title: QUICK_ABOUT }, 'Quick scan') : null));
+    } else parts.push(h('div', { class: 'asof', id: 'age' }, h('span', { id: 'age-text' }, ageParts(s))));
     const gap = phoneGapLine(s);
     if (gap) parts.push(gap);
     const admin = adminLine(s);
@@ -466,54 +483,73 @@ function scanAgain() {
   startScan(s.source === 'phone' ? { source: 'phone', serial: s.serial, path: s.path, label: s.label } : { source: 'local', path: s.path });
 }
 
-/** "Scanned at 14:32, 25 minutes ago · may be outdated", and what the last quick update found. */
-function asOfParts(s) {
+/** A finished result that can be called old or brought up to date. */
+const settled = (s) => Boolean(s?.root && s.asOf && s.state !== 'scanning' && s.state !== 'failed' && s.update?.state !== 'running' && s.admin?.state !== 'running');
+const isOld = (s) => settled(s) && isStale(s.asOf, Date.now());
+
+/** "Scanned at 14:32, 25 minutes ago.", with what the last quick scan found, or a warning when it is old. */
+function ageParts(s) {
   if (!s.asOf) return [];
   const now = Date.now();
   const u = s.update;
   const updated = u?.state === 'done';
   const found = !updated ? '' : !u.folders ? ' Nothing had changed.'
     : ` ${formatCount(u.folders)} ${u.folders === 1 ? 'folder had' : 'folders had'} changed (${u.bytes < 0 ? '−' : '+'}${formatBytes(Math.abs(u.bytes))}).`;
+  const when = `${updated ? 'Updated' : 'Scanned'} at ${clockText(s.asOf, now)}, ${ageText(now - s.asOf)}.${found}`;
   return [
-    h('span', {}, `${updated ? 'Updated' : 'Scanned'} at ${clockText(s.asOf, now)}, ${ageText(now - s.asOf)}.${found}`),
-    u?.state === 'failed' ? h('b', { class: 'old' }, `Quick update failed: ${u.message}`) : null,
-    isStale(s.asOf, now) ? h('b', { class: 'old' }, 'May be outdated.') : null,
+    isOld(s) ? h('b', {}, 'This result may be outdated. ') : null,
+    when,
+    isOld(s) && s.canUpdate ? ' A quick scan checks for changes in a few seconds.' : null,
+    u?.state === 'failed' ? h('b', {}, ` Quick scan failed: ${u.message}`) : null,
   ].filter(Boolean);
 }
 
-/** A finished result that a reminder or a quick update can apply to. */
-const settled = (s) => Boolean(s?.root && s.asOf && s.state !== 'scanning' && s.state !== 'failed' && s.update?.state !== 'running' && s.admin?.state !== 'running');
-
-/** Puts the reminder over an old result, when it has just come into view. */
-function remind() {
-  const s = state.scan;
-  const show = state.mode !== 'browse' && !$('results').hidden && settled(s)
-    && shouldRemind({ asOf: s.asOf, dismissedAt: state.dismissed.get(s.id), now: Date.now() });
-  const box = $('stale');
-  box.hidden = !show;
-  if (!show) return;
-  const now = Date.now();
-  const where = s.source === 'phone' ? 'on the phone' : 'on this PC';
-  $('stale-title').textContent = `This result is from ${ageText(now - s.asOf).replace(' ago', '')} ago`;
-  $('stale-text').textContent = `${s.update?.state === 'done' ? 'Updated' : 'Scanned'} at ${clockText(s.asOf, now)}. Files added, changed or deleted ${where} since then may not show.`;
-  $('stale-scan-time').textContent = `about ${formatSeconds(Math.max(1, Math.round(s.seconds)))}`;
-  $('stale-quick').hidden = !s.canUpdate;
-  $('stale-about').hidden = !s.canUpdate;
-}
-
-function dismissStale() {
-  if (state.scan) state.dismissed.set(state.scan.id, Date.now());
-  $('stale').hidden = true;
-}
-
-/** Keeps "25 minutes ago" true while the result stays on screen. */
+/** Keeps "25 minutes ago" true while the result stays on screen, and brings in the warning when its time comes. */
 function tickAge() {
-  const line = $('asof');
-  if (line && state.scan && !$('status').hidden) line.replaceChildren(...asOfParts(state.scan));
+  const s = state.scan;
+  const line = $('age');
+  if (!s || !line || $('status').hidden) return;
+  if (line.classList.contains('stale-bar') !== isOld(s)) renderStatus();
+  else $('age-text').replaceChildren(...ageParts(s)); // the button stays, so it doesn't lose the focus
+}
+
+/* ---------- before the first scan ---------- */
+
+/** What the middle of the page offers while this tab has no result yet. */
+function renderStart() {
+  const show = state.mode !== 'browse' && !state.scan && $('results').hidden;
+  $('start').hidden = !show;
+  if (!show) return;
+  const button = (label, primary, run) => h('button', { type: 'button', class: primary ? 'primary' : 'ghost', title: label, onclick: run }, label);
+  let title;
+  let text;
+  let buttons = [];
+  if (state.mode === 'local') {
+    // The folder scanned last comes first, then the drives.
+    const same = (p) => p.replace(/\\+$/, '').toLowerCase();
+    const last = store.get(LOCAL_PATH_KEY);
+    const paths = [last, ...drives.map((d) => d.path)].filter(Boolean)
+      .filter((p, i, all) => all.findIndex((q) => same(q) === same(p)) === i);
+    title = 'Start your first scan';
+    text = 'See which folders and files take up the space on this PC. Pick one here, or type a folder above. A scan changes nothing.';
+    buttons = paths.map((p, i) => button(`Scan ${p.replace(/\\$/, '')}`, i === 0, () => { $('local-path').value = p; scanLocal(); }));
+  } else {
+    const d = currentDevice();
+    if (d?.state === 'device') {
+      title = 'Scan your phone';
+      text = `See what takes up the space on ${d.model || 'the phone'}. A scan changes nothing.`;
+      buttons = [button('Scan phone', true, scanPhone)];
+    } else {
+      title = devicesRead ? 'Connect your phone to scan it' : 'Looking for your phone…';
+      text = devicesRead ? 'It shows here by itself once it is connected and allowed. The steps are above.' : '';
+    }
+  }
+  $('start-title').textContent = title;
+  $('start-text').textContent = text;
+  $('start-buttons').replaceChildren(...buttons);
 }
 
 async function quickUpdate(id) {
-  $('stale').hidden = true;
   try {
     const s = await api(`/api/scans/${id}/update`, { method: 'POST' });
     if (state.scan?.id !== id) return;
@@ -1473,11 +1509,8 @@ function init() {
   $('auto-admin').addEventListener('change', (e) => store.set(AUTO_ADMIN_KEY, e.target.checked ? '1' : '0'));
   $('phone-form').addEventListener('submit', (e) => { e.preventDefault(); scanPhone(); });
   $('refresh-devices').addEventListener('click', () => loadDevices());
-  $('stale-scan').addEventListener('click', () => { $('stale').hidden = true; scanAgain(); });
-  $('stale-quick').addEventListener('click', () => quickUpdate(state.scan.id));
-  $('stale-keep').addEventListener('click', dismissStale);
   setInterval(tickAge, 30_000);
-  const back = () => { if (!document.hidden) { tickAge(); remind(); } };
+  const back = () => { if (!document.hidden) tickAge(); };
   window.addEventListener('focus', back);
   document.addEventListener('visibilitychange', back);
   setInterval(watchDevices, WATCH_MS);

@@ -9,7 +9,7 @@ import { applyChanges, BIG_FILE, localChanges, phoneChanges } from '../lib/quick
 import { scanLocal } from '../lib/scan-local.js';
 import { LIST_END, LIST_NOW, scanPhone } from '../lib/scan-phone.js';
 import { createTree } from '../lib/tree.js';
-import { ageText, clockText, QUIET_MS, shouldRemind, STALE_MS } from '../public/staleness.js';
+import { ageText, clockText, isStale, STALE_MS } from '../public/staleness.js';
 
 /** Every folder and file with its size, for comparing trees. */
 function listing(tree) {
@@ -159,7 +159,7 @@ test('a phone that stops answering or loses the folder gives an error, not an em
   await assert.rejects(phoneChanges({ adb: 'adb', serial: 'P', root: '/s', tree, spawnAdb: fakePhone(files).spawnAdb }), /no longer on the phone/);
 });
 
-test('the age of a result in words, and when to remind', () => {
+test('the age of a result in words, and when it is old', () => {
   const now = new Date(2026, 11, 30, 15, 0).getTime();
   assert.equal(ageText(20_000), 'just now');
   assert.equal(ageText(60_000), '1 minute ago');
@@ -167,10 +167,8 @@ test('the age of a result in words, and when to remind', () => {
   assert.equal(ageText(50 * 3600_000), '2 days ago');
   assert.equal(clockText(new Date(2026, 11, 30, 14, 32).getTime(), now), '14:32');
   assert.equal(clockText(new Date(2026, 11, 29, 9, 5).getTime(), now), '29 Dec, 09:05');
-  const asOf = now - STALE_MS;
-  assert.equal(shouldRemind({ asOf: asOf + 1, now }), false);
-  assert.equal(shouldRemind({ asOf, now }), true);
-  assert.equal(shouldRemind({ asOf, dismissedAt: now - 1000, now }), false);
-  assert.equal(shouldRemind({ asOf, dismissedAt: now - QUIET_MS, now: now + 1 }), true);
-  assert.equal(shouldRemind({ asOf: null, now }), false);
+  assert.equal(STALE_MS, 3600_000);
+  assert.equal(isStale(now - STALE_MS + 1, now), false);
+  assert.equal(isStale(now - STALE_MS, now), true);
+  assert.equal(isStale(null, now), false);
 });
