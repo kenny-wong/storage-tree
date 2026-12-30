@@ -164,9 +164,9 @@ function putAside(v) {
   if (v) otherPhones = [...otherPhones.filter((o) => o.scan.phone !== v.scan.phone), v];
 }
 
-/** Takes the kept view of a phone (by default the one scanned last), or null. */
+/** Takes a phone's kept view, or null. */
 function takeAside(d) {
-  const found = d ? otherPhones.filter((v) => samePhone(v.scan, d)) : [...otherPhones];
+  const found = otherPhones.filter((v) => samePhone(v.scan, d));
   const v = found.sort((a, b) => b.scan.asOf - a.scan.asOf)[0] ?? null;
   otherPhones = otherPhones.filter((o) => o !== v);
   return v;
@@ -186,11 +186,10 @@ function showPhone(d) {
   setPhoneView(mine);
 }
 
-/** With no phone ready, the tab shows the result scanned last. */
-function showLastPhone() {
-  if (phoneView()) return;
-  const v = takeAside(null);
-  if (v) setPhoneView(v);
+/** With no phone ready the tab is empty, as Browse is: a result shown then could be taken for what is on a phone now. */
+function hidePhone() {
+  putAside(phoneView()); // it comes back when that phone does
+  setPhoneView(null);
 }
 
 /**
@@ -205,17 +204,18 @@ async function restoreScans() {
       else if (state.mode !== 'local') views.local ??= freshView(scan);
       else if (!state.scan) takeView(freshView(scan)); // not one the user has started meanwhile
     }
-    // The phone tab: the connected phone's result, else the one scanned last.
-    if (chosen?.state === 'device') showPhone(chosen);
-    else showLastPhone();
+    if (chosen?.state === 'device') showPhone(chosen); // a phone's result shows only while it is connected
   } catch { /* nothing kept can be shown: the tabs start empty */ }
   state.restoring = false;
   renderStart();
 }
 
 function setMode(mode) {
-  if (mode !== state.mode) switchView(state.mode, mode);
+  const moved = mode !== state.mode;
+  if (moved) switchView(state.mode, mode);
   state.mode = mode;
+  // The phone may have left while another tab was open: its result comes back once it has been seen.
+  if (moved && mode === 'phone') hidePhone();
   store.set(MODE_KEY, mode);
   $('mode-local').setAttribute('aria-selected', String(mode === 'local'));
   $('mode-phone').setAttribute('aria-selected', String(mode === 'phone'));
@@ -298,6 +298,7 @@ async function loadDevices({ quiet = false } = {}) {
     if (turn !== deviceTurn || quiet) return;
     devicesSaid = null;
     sel.replaceChildren(h('option', { value: '' }, 'Error'));
+    hidePhone();
     phoneHelp('other', err.message);
     devicesRead = true;
     renderStart();
@@ -315,7 +316,7 @@ function showDevices({ adb, devices, error }, quiet) {
   if (quiet && phoneChanged(before, chosen)) closeMenu(); // its items may be gone
   if ($('wifi-dialog').open) renderWifiConnected();
   if (!adb || !devices.length) {
-    showLastPhone();
+    hidePhone();
     sel.replaceChildren(h('option', { value: '' }, adb ? 'No phone connected' : 'adb not found'));
     phoneHelp(adb ? 'none' : 'no-adb', error);
     $('phone-summary').hidden = true;
@@ -344,7 +345,7 @@ async function onDeviceChange() {
   if (!d) return;
   chosen = d;
   if (d.state === 'device') showPhone(d);
-  else showLastPhone();
+  else hidePhone();
   if (state.storageSerial !== d.serial) state.storage = null; // another phone's sizes don't stand for this one's
   if (d.state !== 'device') {
     phoneHelp(d.state === 'unauthorized' ? 'unauthorized' : 'offline');
@@ -675,7 +676,8 @@ function renderStart() {
       buttons = [button('Scan phone', true, scanPhone)];
     } else {
       title = devicesRead ? 'Connect your phone to scan it' : 'Looking for your phone…';
-      text = devicesRead ? 'It shows here by itself once it is connected and allowed. The steps are above.' : '';
+      const kept = otherPhones.length ? ' A scan made earlier comes back when its phone is connected.' : '';
+      text = devicesRead ? `It shows here by itself once it is connected and allowed. The steps are above.${kept}` : '';
     }
   }
   $('start-title').textContent = title;
