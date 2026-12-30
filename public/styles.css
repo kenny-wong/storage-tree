@@ -496,6 +496,10 @@ main { flex: 1; display: flex; flex-direction: column; min-height: 0; padding: 1
 .b-folder { position: relative; width: 64px; aspect-ratio: 1.25; border-radius: 8%; background: #e8b84a; }
 .b-folder::before { content: ''; position: absolute; left: 0; top: -9%; width: 45%; height: 22%; border-radius: 12% 12% 0 0; background: #d19f2f; }
 .b-file { display: grid; place-items: center; width: 56px; aspect-ratio: 0.8; border-radius: 6px; background: var(--panel); border: 1px solid var(--line); border-bottom: 6px solid var(--kind); font-style: normal; font-size: 12px; color: var(--muted); text-transform: uppercase; overflow: hidden; }
+/* A preview is on its way. Shown only after a moment, so quick ones don't flash. */
+.b-file:has(.b-wait) { align-content: center; gap: 6px; }
+.b-wait { width: 16px; height: 16px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite, wait-in 0.2s 0.4s backwards; }
+@keyframes wait-in { from { opacity: 0; } }
 .v-large .b-name, .v-medium .b-name { flex-direction: column; gap: 5px; padding: 6px; height: 100%; }
 .v-large .b-art, .v-medium .b-art { flex: 1; min-height: 0; background: var(--panel-2); }
 .v-large .b-folder { width: 96px; }
@@ -507,6 +511,8 @@ main { flex: 1; display: flex; flex-direction: column; min-height: 0; padding: 1
 .v-list .b-art, .v-details .b-art { width: 36px; height: 26px; border-radius: 4px; }
 .v-list .b-video, .v-details .b-video { display: none; }
 .v-list .b-folder, .v-details .b-folder { width: 24px; }
+.v-large .b-wait { width: 20px; height: 20px; }
+.v-list .b-wait, .v-details .b-wait { width: 12px; height: 12px; }
 .v-list .b-file, .v-details .b-file { width: 20px; border-bottom-width: 4px; font-size: 0; border-radius: 3px; }
 .b-cols { display: grid; grid-template-columns: minmax(0, 1fr) 150px 120px 84px 110px 70px; align-items: center; gap: 0 10px; }
 .b-cell.b-cols { font-size: 13px; border-radius: 4px; padding-right: 8px; }

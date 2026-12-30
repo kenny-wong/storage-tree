@@ -12,7 +12,7 @@ import { batches, exifPreview, headCommand, mediaKind, packPreviews, parseHeads,
 import { removeManyOnPhone } from '../lib/remove.js';
 import { LIST_END } from '../lib/scan-phone.js';
 import { getTask } from '../lib/tasks.js';
-import { arrange, canOpen, canView, countText, crumbsOf, formatLength, hasPreview, dayGroups, placeOf, railMarks, rowStep, select, typeName, unpackPreviews, windowOf } from '../public/browse-list.js';
+import { frameTime, arrange, canOpen, canView, countText, crumbsOf, formatLength, hasPreview, dayGroups, placeOf, railMarks, rowStep, select, typeName, unpackPreviews, windowOf } from '../public/browse-list.js';
 
 const temp = (t) => {
   const d = mkdtempSync(join(tmpdir(), 'storage-tree-browse-'));
@@ -664,4 +664,35 @@ test('a preview the page made small is kept, so the picture isn’t read whole a
   reads = 0;
   const again = await ask();
   assert.deepEqual([reads, again[0].whole, Buffer.from(again[0].bytes).equals(JPEG)], [0, false, true]);
+});
+
+/* ---------- 1.29.0: videos Android has no thumbnail of ---------- */
+
+test('a video’s preview is taken a second in, or half way through a shorter one', () => {
+  assert.deepEqual([600, 2, 1, 0.4, 0, NaN, Infinity].map(frameTime), [1, 1, 0.5, 0.2, 0, 0, 0]);
+});
+
+test('a preview made from a video is kept, and served without the phone from then on', async (t) => {
+  process.env.STORAGE_TREE_BROWSE_DIR = temp(t);
+  t.after(() => { delete process.env.STORAGE_TREE_BROWSE_DIR; });
+  let reads = 0;
+  withDeps(t, { run: runOf(listing(line('clip.mp4', { size: 5000 }))), adbBytes: async () => { reads++; return Buffer.alloc(0); } });
+  const { body } = await browse.list({ body: { serial: 'S1', path: DIR } });
+  const params = { id: String(body.id) };
+  const ask = async () => {
+    const res = fakeRes();
+    const ended = new Promise((ok) => res.on('end', ok));
+    await browse.thumbs({ params, body: { names: ['clip.mp4'] } }).raw(res);
+    await ended;
+    const b = res.body();
+    return unpackPreviews(b.buffer.slice(b.byteOffset, b.byteOffset + b.length));
+  };
+  assert.deepEqual(await ask(), []); // the page then makes one
+  const before = reads;
+  const small = Buffer.concat([JPEG, Buffer.alloc(200, 7)]);
+  assert.equal((await browse.keep({ params, body: { name: 'clip.mp4', data: small.toString('base64') } })).status, 200);
+  const [p] = await ask();
+  assert.ok(Buffer.from(p.bytes).equals(small));
+  assert.equal(p.whole, false);
+  assert.equal(reads, before);
 });

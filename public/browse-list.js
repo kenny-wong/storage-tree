@@ -32,6 +32,9 @@ export const canView = (name) => VIEWABLE.has(extOf(name));
 export const VIDEO_TYPES = { mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/mp4', '3gp': 'video/3gpp', webm: 'video/webm', mkv: 'video/webm' };
 export const canPlay = (name) => extOf(name) in VIDEO_TYPES;
 
+/** Which second of a video its preview is taken from: a little in, since many start black or blurred. */
+export const frameTime = (seconds) => (Number.isFinite(seconds) && seconds > 0 ? Math.min(1, seconds / 2) : 0);
+
 export const hasPreview = (e) => !e.dir && (['image', 'video'].includes(kindOfEntry(e))) && extOf(e.name) !== 'svg' && extOf(e.name) !== 'ico';
 
 const collator = new Intl.Collator('en-GB', { numeric: true, sensitivity: 'base' });

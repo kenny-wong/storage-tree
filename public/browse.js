@@ -3,7 +3,7 @@
 // asked for, many in one request. Folders seen before show at once from
 // memory while the phone is asked again.
 
-import { arrange, canOpen, canPlay, canView, countText, crumbsOf, extOf, formatLength, formatWhen, hasPreview, kindOfEntry, dayGroups, monthStarts, placeOf, railMarks, rowStep, select, typeName, unpackPreviews, windowOf } from './browse-list.js';
+import { arrange, canOpen, canPlay, canView, countText, crumbsOf, extOf, formatLength, formatWhen, frameTime, hasPreview, kindOfEntry, dayGroups, monthStarts, placeOf, railMarks, rowStep, select, typeName, unpackPreviews, windowOf } from './browse-list.js';
 import { formatBytes, formatCount } from './format.js';
 import { ICONS, readNotes, setNote, writeNotes } from './day-notes.js';
 import { driveLabel, followDrive } from './pc-drives.js';
@@ -16,6 +16,8 @@ const HOME = '/storage/emulated/0/DCIM/Camera';
 const VIEWS = { large: { w: 204, h: 222 }, medium: { w: 132, h: 158 }, list: { w: 300, h: 34 }, details: { w: Infinity, h: 36 } };
 const BATCH = 32; // previews in one request
 const LANES = 2; // requests at once
+const FILMS = 2; // videos opened at once to take a picture from
+const FILM_WAIT = 20_000;
 const MAX_THUMBS = 3000;
 const MAX_FOLDERS = 25;
 const MAX_FULL = 6;
@@ -78,6 +80,7 @@ export function initBrowse({ $, h, api, store, toast, showMenu, deleteDialog, sa
       forward.length = 0;
       folder = null;
       stopPreviews();
+      retryPreviews();
       loadPlaces();
     }
     go(path, { step: false });
@@ -448,12 +451,13 @@ export function initBrowse({ $, h, api, store, toast, showMenu, deleteDialog, sa
 
   const thumbKey = (e, at = folder) => `${at.path}/${e.name}|${e.size}|${e.mtime}`;
 
-  function art(e) {
+  function art(e, waiting = hasPreview(e) && !thumbs.has(thumbKey(e))) {
     const box = h('div', { class: 'b-art' });
     const url = thumbs.get(thumbKey(e));
     if (url) box.append(h('img', { src: url, alt: '', draggable: 'false', decoding: 'sync' }));
     else if (e.dir) box.append(h('i', { class: 'b-folder' }));
-    else box.append(h('i', { class: 'b-file', style: `--kind:var(--k-${kindOfEntry(e)})` }, extOf(e.name).slice(0, 5) || '?'));
+    else box.append(h('i', { class: 'b-file', style: `--kind:var(--k-${kindOfEntry(e)})` }, extOf(e.name).slice(0, 5) || '?',
+      waiting ? h('i', { class: 'b-wait', 'aria-hidden': 'true' }) : null)); // its picture is on the way
     if (kindOfEntry(e) === 'video') {
       const ms = folder.media[e.name]?.[2];
       box.append(h('span', { class: 'b-video' }, `▶${ms ? ` ${formatLength(ms)}` : ''}`));
@@ -490,8 +494,11 @@ export function initBrowse({ $, h, api, store, toast, showMenu, deleteDialog, sa
 
   const thumbs = new Map(); // key -> blob address, or '' when there is none
   const asked = new Set();
+  const lacking = new Set(); // keys of videos the phone keeps no picture of: one is made here
   let queue = [];
+  let films = []; // the lacking ones on screen, still to be made
   let lanes = 0;
+  let filming = 0;
   let stopper = new AbortController();
   let wantTimer = null;
 
@@ -500,6 +507,12 @@ export function initBrowse({ $, h, api, store, toast, showMenu, deleteDialog, sa
     stopper = new AbortController();
     asked.clear();
     queue = [];
+    films = [];
+  }
+
+  /** Those that had no preview are tried again. */
+  function retryPreviews() {
+    for (const [k, u] of thumbs) if (!u) thumbs.delete(k);
   }
 
   function wantPreviews() {
@@ -509,7 +522,9 @@ export function initBrowse({ $, h, api, store, toast, showMenu, deleteDialog, sa
       const w = layout();
       // What is on screen first, then one screen further down.
       const ahead = Math.min(shown.length, w.last + (w.last - w.first));
-      queue = shown.slice(w.first, ahead).filter((e) => hasPreview(e) && !thumbs.has(thumbKey(e)) && !asked.has(thumbKey(e)));
+      const want = shown.slice(w.first, ahead).filter((e) => hasPreview(e) && !thumbs.has(thumbKey(e)) && !asked.has(thumbKey(e)));
+      queue = want.filter((e) => !lacking.has(thumbKey(e)));
+      films = want.filter((e) => lacking.has(thumbKey(e)));
       pump();
     }, 60);
   }
@@ -524,6 +539,13 @@ export function initBrowse({ $, h, api, store, toast, showMenu, deleteDialog, sa
       queue = queue.filter((e) => !batch.includes(e));
       fetchPreviews(batch);
     }
+    // Not behind the viewer: a video playing there needs the cable.
+    while (folder && filming < FILMS && films.length && !$('viewer').open) filmPreview(films.shift());
+  }
+
+  /** Draws an item's picture again, if it is on screen. */
+  function redraw(f, e, waiting) {
+    if (folder?.path === f.path) cells.get(e.name)?.querySelector('.b-art').replaceWith(art(e, waiting));
   }
 
   async function fetchPreviews(items) {
@@ -539,18 +561,87 @@ export function initBrowse({ $, h, api, store, toast, showMenu, deleteDialog, sa
       const blobs = await Promise.all(got.map(picture));
       got.forEach((p, i) => { if (p.whole && blobs[i] && keys.has(p.name)) keepPreview(f, p.name, blobs[i]); });
       got.forEach((p, i) => { if (blobs[i] && keys.has(p.name)) addThumb(keys.get(p.name), URL.createObjectURL(blobs[i])); });
-      for (const k of keys.values()) if (!thumbs.has(k)) addThumb(k, '');
-      if (folder?.path === f.path) {
-        for (const e of items) if (thumbs.get(keys.get(e.name))) cells.get(e.name)?.querySelector('.b-art').replaceWith(art(e));
+      for (const e of items) {
+        const k = keys.get(e.name);
+        if (!thumbs.has(k) && canPlay(e.name)) lacking.add(k); // stays marked as waiting
+        else {
+          if (!thumbs.has(k)) addThumb(k, '');
+          redraw(f, e);
+        }
       }
-    } catch { /* stopped, or the phone went away: asked again when drawn again */ } finally {
+      if (items.some((e) => lacking.has(keys.get(e.name)))) wantPreviews();
+    } catch { // stopped, or the phone went away: asked again when drawn again
+      if (!signal.aborted) for (const e of items) redraw(f, e, false);
+    } finally {
       if (!signal.aborted) for (const k of keys.values()) asked.delete(k);
       lanes--;
     }
     pump();
   }
 
-  /** Sends a preview made from a whole picture to be kept on this PC, so the picture isn't read whole next time. */
+  /**
+   * Makes the preview of a video Android has no thumbnail of (it only makes
+   * one when an app on the phone shows the video). Only the parts of the file
+   * around one frame are read, and the picture is kept on this PC.
+   */
+  async function filmPreview(e) {
+    filming++;
+    const f = folder;
+    const k = thumbKey(e, f);
+    const { signal } = stopper;
+    asked.add(k);
+    try {
+      const blob = await frameOf(`/api/browse/${f.id}/file?name=${encodeURIComponent(e.name)}`, signal);
+      addThumb(k, URL.createObjectURL(blob));
+      lacking.delete(k);
+      redraw(f, e);
+      keepPreview(f, e.name, blob);
+    } catch { // stopped, or a format this window can't play
+      if (!signal.aborted) {
+        addThumb(k, '');
+        lacking.delete(k);
+        redraw(f, e);
+      }
+    } finally {
+      if (!signal.aborted) asked.delete(k);
+      filming--;
+    }
+    pump();
+  }
+
+  /** One frame of a video as a small JPEG. */
+  async function frameOf(url, signal) {
+    const v = document.createElement('video');
+    const event = (name) => new Promise((resolve, reject) => {
+      v.addEventListener(name, resolve, { once: true });
+      v.addEventListener('error', () => reject(new Error('not playable')), { once: true });
+      signal.addEventListener('abort', () => reject(new Error('stopped')), { once: true });
+      if (signal.aborted) reject(new Error('stopped'));
+    });
+    let timer;
+    const late = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('too slow')), FILM_WAIT); });
+    try {
+      v.muted = true;
+      v.preload = 'metadata';
+      const ready = event('loadedmetadata');
+      v.src = url;
+      await Promise.race([ready, late]);
+      if (!v.videoWidth) throw new Error('no picture'); // sound only
+      const there = event('seeked');
+      v.currentTime = frameTime(v.duration);
+      await Promise.race([there, late]);
+      const width = Math.min(400, v.videoWidth);
+      const c = new OffscreenCanvas(width, Math.max(1, Math.round((width * v.videoHeight) / v.videoWidth)));
+      c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+      return await c.convertToBlob({ type: 'image/jpeg', quality: 0.82 });
+    } finally {
+      clearTimeout(timer);
+      v.removeAttribute('src');
+      v.load(); // ends its requests to the phone
+    }
+  }
+
+  /** Sends a preview made from a whole picture or a video to be kept on this PC, so it isn't made again next time. */
   async function keepPreview(f, name, blob) {
     try {
       const bytes = new Uint8Array(await blob.arrayBuffer());
@@ -1092,7 +1183,7 @@ export function initBrowse({ $, h, api, store, toast, showMenu, deleteDialog, sa
   $('b-forward').addEventListener('click', () => step(forward, back));
   $('b-up').addEventListener('click', up);
   $('b-reload').addEventListener('click', () => {
-    for (const [k, u] of thumbs) if (!u) thumbs.delete(k); // try again for those that had none
+    retryPreviews();
     go(path, { step: false });
   });
   $('b-filter').addEventListener('input', () => {
@@ -1339,6 +1430,7 @@ export function initBrowse({ $, h, api, store, toast, showMenu, deleteDialog, sa
     stopVideo();
     for (const [url, f] of [...fulls]) drop(url, f);
     img.removeAttribute('src');
+    wantPreviews(); // videos' pictures waited
     scroll.focus();
   });
 
