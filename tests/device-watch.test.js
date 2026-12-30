@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { devicesSignature, phoneChanged, pickDevice } from '../public/device-watch.js';
+import { devicesSignature, phoneChanged, pickDevice, samePhone } from '../public/device-watch.js';
 import { devices } from '../api/sources.js';
 
 const usb = { serial: 'ABC', state: 'device', model: 'Fold', transports: ['usb'], serials: ['ABC'] };
@@ -24,6 +24,14 @@ test('a phone that moves from USB to Wi-Fi is still the one chosen', () => {
   const both = { ...usb, serials: ['ABC', '10.0.0.2:5555'] };
   const wifi = { ...usb, serial: '10.0.0.2:5555', serials: ['10.0.0.2:5555'], transports: ['wifi'] };
   assert.equal(pickDevice([other, wifi], both), wifi);
+});
+
+test('a result belongs to the phone with its serial number, over whichever connection', () => {
+  const overWifi = { id: 'ABC', serial: '10.0.0.2:5555', serials: ['10.0.0.2:5555'] };
+  assert.equal(samePhone({ phone: 'ABC' }, overWifi), true);
+  assert.equal(samePhone({ phone: '10.0.0.2:5555' }, overWifi), true); // saved by 1.27.0
+  assert.equal(samePhone({ phone: 'XYZ' }, overWifi), false);
+  assert.equal(samePhone({ phone: 'ABC' }, null), false);
 });
 
 test('a ready phone is chosen over one still waiting, and none gives null', () => {

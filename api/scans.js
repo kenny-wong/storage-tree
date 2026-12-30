@@ -13,9 +13,29 @@ import { cancelScan, forget, getScan, keepScan, latestScans, protectedFolders, c
 import { startTask, taskStatus } from '../lib/tasks.js';
 import { childrenOf, crumbs, SORTS, fileTypes, largestFiles } from '../lib/tree.js';
 import { statfs } from '../lib/statfs.js';
+import { phoneId, serialFor } from '../lib/phones.js';
 
 /** What the routes below use to change things; tests swap in stand-ins. */
-export const deps = { recycle, removeOnPhone, findAdb, spawnAdb: spawn, statfs, listAsAdmin: undefined };
+export const deps = { recycle, removeOnPhone, findAdb, spawnAdb: spawn, statfs, listAsAdmin: undefined, phoneId, serialFor };
+
+/**
+ * Points a phone's result at the connection that phone is on now (it may have
+ * been read over USB and be on Wi-Fi today). False when its old connection
+ * leads to another phone.
+ */
+function reconnect(scan) {
+  if (scan.source !== 'phone') return true;
+  const serial = deps.serialFor(scan.phone, scan.serial);
+  if (serial) scan.serial = serial;
+  return Boolean(serial);
+}
+
+const otherPhone = (scan) => fail(409, 'other-phone', `This result is from ${scan.label}, which isn’t the phone connected now.`);
+
+const statusOf = (scan) => {
+  reconnect(scan);
+  return scanStatus(scan);
+};
 
 /** A folder on this PC to scan, or null. "C:" becomes "C:\". */
 export function localPath(p) {
@@ -41,7 +61,7 @@ export function create({ body }) {
     const adb = findAdb();
     if (!adb) return fail(400, 'no-adb', 'adb was not found.');
     const label = typeof body.label === 'string' ? body.label.slice(0, 100) : serial;
-    return ok(scanStatus(startScan({ source: 'phone', path, serial, adb, label, sep: '/' })), 201);
+    return ok(scanStatus(startScan({ source: 'phone', path, serial, phone: deps.phoneId(serial), adb, label, sep: '/' })), 201);
   }
   return fail(400, 'bad-source', 'Scan this PC or a phone.');
 }
@@ -51,14 +71,14 @@ function scanParam(params) {
   return scan ?? null;
 }
 
-/** The newest scan of this PC and of a phone, including those kept from before the app was restarted. */
+/** The newest scan of this PC and of each phone, including those kept from before the app was restarted. */
 export async function latest() {
-  return ok({ scans: (await latestScans()).map(scanStatus) });
+  return ok({ scans: (await latestScans()).map(statusOf) });
 }
 
 export function status({ params }) {
   const scan = scanParam(params);
-  return scan ? ok(scanStatus(scan)) : fail(404, 'no-scan', 'That scan is gone; scan again.');
+  return scan ? ok(statusOf(scan)) : fail(404, 'no-scan', 'That scan is gone; scan again.');
 }
 
 function finishedScan(params) {
@@ -141,6 +161,7 @@ export function update({ params }) {
   if (scan.admin?.state === 'running') return fail(409, 'running', 'Wait until the protected folders have been read.');
   let adb = null;
   if (scan.source === 'phone') {
+    if (!reconnect(scan)) return otherPhone(scan);
     adb = deps.findAdb();
     if (!adb) return fail(400, 'no-adb', 'adb was not found.');
   }
@@ -197,6 +218,7 @@ export async function removeItem({ params, body }) {
   const [d, file, bad] = itemParam(scan, body?.dir, body?.file);
   if (bad) return bad;
   if (scan.update?.state === 'running') return fail(409, 'updating', 'Wait for the update to finish.');
+  if (!reconnect(scan)) return otherPhone(scan);
   if (!file && !d.parent) return fail(400, 'root', 'The scanned folder itself can’t be deleted here; open the folder above it instead.');
   const path = scan.tree.pathOf(d, file ?? undefined);
   const size = file ? d.files.find((f) => f.name === file).size : d.size;
@@ -254,6 +276,7 @@ export async function pull({ params, body }) {
   if (existsSync(dest) && !statSync(dest).isDirectory()) return fail(400, 'bad-dest', `${dest} is a file, not a folder.`);
   const gone = noDrive(dest);
   if (gone) return gone;
+  if (!reconnect(scan)) return otherPhone(scan);
   const adb = deps.findAdb();
   if (!adb) return fail(400, 'no-adb', 'adb was not found.');
   const plan = pullPlan(scan.tree, d, file);
@@ -283,6 +306,7 @@ export function file({ params, query }) {
   const [d, name, bad] = itemParam(scan, query.get('dir'), query.get('name') ?? '');
   if (bad) return bad;
   if (!name) return fail(400, 'no-file', 'Name a file.');
+  if (!reconnect(scan)) return otherPhone(scan);
   const adb = deps.findAdb();
   if (!adb) return fail(400, 'no-adb', 'adb was not found.');
   const { size, mtime } = d.files.find((f) => f.name === name);

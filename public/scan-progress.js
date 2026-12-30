@@ -9,8 +9,8 @@ import { isWholeShared, phoneUsed } from './phone-gap.js';
 const KEEP = 50;
 
 /** One name per place scanned: PC folders ignore case and a trailing backslash. */
-export function placeKey({ source, serial, path }) {
-  if (source === 'phone') return `phone|${serial}|${path.replace(/(.)\/+$/, '$1')}`;
+export function placeKey({ source, serial, phone, path }) {
+  if (source === 'phone') return `phone|${phone ?? serial}|${path.replace(/(.)\/+$/, '$1')}`;
   return `pc|${path.replace(/\\+$/, '').toLowerCase()}`;
 }
 

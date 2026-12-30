@@ -3,7 +3,7 @@
 
 import { errorReason, formatBytes, formatCount, formatDate, formatPercent, formatSeconds } from './format.js';
 import { KIND_NAMES, kindOf } from './kinds.js';
-import { devicesSignature, phoneChanged, pickDevice, WATCH_MS } from './device-watch.js';
+import { devicesSignature, phoneChanged, pickDevice, samePhone, WATCH_MS } from './device-watch.js';
 import { appDirsSize, isWholeShared, notScanned, phoneUsed } from './phone-gap.js';
 import { describePhoneFolder, findIn, GUIDE, KINDS } from './phone-folders.js';
 import { squarify } from './treemap.js';
@@ -105,11 +105,20 @@ const nodeQuery = () => `depth=3&sort=${state.sort.by}&desc=${state.sort.desc ? 
 
 // Each source tab keeps the last scan shown on it, so switching tabs shows that tab's own result.
 const views = { local: null, phone: null, browse: null };
+// The results of the phones not on the Phone tab now, one each.
+let otherPhones = [];
+
+const currentView = () => (state.scan ? { scan: state.scan, nodes: state.nodes, expanded: state.expanded, selected: state.selected, back: state.back, sort: sortTag() } : null);
+const freshView = (scan) => ({ scan, nodes: new Map(), expanded: new Set([0]), selected: 0, back: [], sort: sortTag() });
 
 function switchView(from, to) {
-  views[from] = state.scan ? { scan: state.scan, nodes: state.nodes, expanded: state.expanded, selected: state.selected, back: state.back, sort: sortTag() } : null;
+  views[from] = currentView();
+  takeView(views[to]);
+}
+
+/** Puts a kept view (or nothing) on the page. */
+function takeView(v) {
   clearTimeout(state.pollTimer);
-  const v = views[to];
   state.scan = v?.scan ?? null;
   state.nodes = v?.nodes ?? new Map();
   state.expanded = v?.expanded ?? new Set([0]);
@@ -139,6 +148,51 @@ function showView(sort) {
   if (state.scan.update?.state === 'running') pollUpdate(state.scan.id);
 }
 
+const phoneView = () => (state.mode === 'phone' ? currentView() : views.phone);
+
+function setPhoneView(v) {
+  if (state.mode !== 'phone') views.phone = v;
+  else {
+    closeMenu(); // its items belong to the result that is leaving
+    takeView(v);
+    renderStart();
+  }
+}
+
+/** Keeps a phone's view for when it is connected again, in place of an older one of that phone. */
+function putAside(v) {
+  if (v) otherPhones = [...otherPhones.filter((o) => o.scan.phone !== v.scan.phone), v];
+}
+
+/** Takes the kept view of a phone (by default the one scanned last), or null. */
+function takeAside(d) {
+  const found = d ? otherPhones.filter((v) => samePhone(v.scan, d)) : [...otherPhones];
+  const v = found.sort((a, b) => b.scan.asOf - a.scan.asOf)[0] ?? null;
+  otherPhones = otherPhones.filter((o) => o !== v);
+  return v;
+}
+
+/** The Phone tab shows the connected phone's own result. */
+function showPhone(d) {
+  const shown = phoneView();
+  if (shown && samePhone(shown.scan, d)) {
+    shown.scan.serial = d.serial; // it may have moved between USB and Wi-Fi
+    return;
+  }
+  const mine = takeAside(d);
+  if (!shown && !mine) return;
+  putAside(shown);
+  if (mine) mine.scan.serial = d.serial;
+  setPhoneView(mine);
+}
+
+/** With no phone ready, the tab shows the result scanned last. */
+function showLastPhone() {
+  if (phoneView()) return;
+  const v = takeAside(null);
+  if (v) setPhoneView(v);
+}
+
 /**
  * The last result of each tab, as the app still has it: kept on this PC, so it
  * is there after the app was closed, updated or the page reloaded.
@@ -147,13 +201,13 @@ async function restoreScans() {
   try {
     const { scans } = await api('/api/scans');
     for (const scan of scans) {
-      const view = { scan, nodes: new Map(), expanded: new Set([0]), selected: 0, back: [], sort: sortTag() };
-      if (state.mode !== scan.source) views[scan.source] ??= view;
-      else if (!state.scan) { // not one the user has started meanwhile
-        state.scan = scan;
-        showView(view.sort);
-      }
+      if (scan.source === 'phone') putAside(freshView(scan));
+      else if (state.mode !== 'local') views.local ??= freshView(scan);
+      else if (!state.scan) takeView(freshView(scan)); // not one the user has started meanwhile
     }
+    // The phone tab: the connected phone's result, else the one scanned last.
+    if (chosen?.state === 'device') showPhone(chosen);
+    else showLastPhone();
   } catch { /* nothing kept can be shown: the tabs start empty */ }
   state.restoring = false;
   renderStart();
@@ -261,6 +315,7 @@ function showDevices({ adb, devices, error }, quiet) {
   if (quiet && phoneChanged(before, chosen)) closeMenu(); // its items may be gone
   if ($('wifi-dialog').open) renderWifiConnected();
   if (!adb || !devices.length) {
+    showLastPhone();
     sel.replaceChildren(h('option', { value: '' }, adb ? 'No phone connected' : 'adb not found'));
     phoneHelp(adb ? 'none' : 'no-adb', error);
     $('phone-summary').hidden = true;
@@ -288,6 +343,9 @@ async function onDeviceChange() {
   renderStart();
   if (!d) return;
   chosen = d;
+  if (d.state === 'device') showPhone(d);
+  else showLastPhone();
+  if (state.storageSerial !== d.serial) state.storage = null; // another phone's sizes don't stand for this one's
   if (d.state !== 'device') {
     phoneHelp(d.state === 'unauthorized' ? 'unauthorized' : 'offline');
     $('phone-summary').hidden = true;
@@ -307,7 +365,7 @@ async function onDeviceChange() {
     state.storage = s;
     state.storageSerial = d.serial;
     renderPhoneSummary(s);
-    if (state.scan?.source === 'phone' && state.scan.serial === d.serial) {
+    if (state.scan?.source === 'phone' && samePhone(state.scan, d)) {
       renderApps();
       if (state.scan.state !== 'scanning') renderStatus();
     }
@@ -550,7 +608,10 @@ const QUICK_ABOUT = 'Looks only for what changed: files added, removed or rename
 
 function scanAgain() {
   const s = state.scan;
-  startScan(s.source === 'phone' ? { source: 'phone', serial: s.serial, path: s.path, label: s.label } : { source: 'local', path: s.path });
+  if (s.source !== 'phone') return startScan({ source: 'local', path: s.path });
+  const d = state.devices.find((x) => x.state === 'device' && samePhone(s, x));
+  if (!d) return toast(`Connect ${s.label} to scan it again.`, true); // and the result stays
+  return startScan({ source: 'phone', serial: d.serial, path: s.path, label: s.label });
 }
 
 /** A finished result that can be called old or brought up to date. */
@@ -1151,6 +1212,7 @@ const whatText = (item) => (item.kind === 'dir'
 /** Asks before deleting; the dialog says whether it can be undone. */
 function confirmDelete(item) {
   const local = state.scan.source === 'local';
+  const id = state.scan.id; // another phone connecting can change what is shown while the dialog is open
   // An old result doesn't show what has been added to the folder since.
   const since = item.kind === 'dir' && isOld(state.scan) ? ` This result was read ${ageText(Date.now() - state.scan.asOf)}: anything added to the folder since then is deleted too.` : '';
   deleteDialog({
@@ -1163,14 +1225,14 @@ function confirmDelete(item) {
     local,
     async run(close) {
       try {
-        const r = await api(`/api/scans/${state.scan.id}/delete`, { method: 'POST', body: JSON.stringify(item.kind === 'dir' ? { dir: item.dirId } : { dir: item.dirId, file: item.name }) });
+        const r = await api(`/api/scans/${id}/delete`, { method: 'POST', body: JSON.stringify(item.kind === 'dir' ? { dir: item.dirId } : { dir: item.dirId, file: item.name }) });
         close();
-        await afterDelete(item, r);
+        await afterDelete(id, item, r);
         toast(`${r.recycled ? 'Moved to the Recycle Bin' : 'Deleted'}: ${item.name} (${formatBytes(r.size)} freed${r.recycled ? ' once the bin is emptied' : ''})`);
       } catch (err) {
         if (err.code !== 'gone') throw err;
         close();
-        await afterDelete(item, null);
+        await afterDelete(id, item, null);
         toast(err.message, true);
       }
     },
@@ -1209,9 +1271,14 @@ function deleteDialog({ title, path, what, warn, local = false, run }) {
 }
 
 /** The scan's totals changed: reload what is shown, opening the folder above when the open one was deleted. */
-async function afterDelete(item, r) {
-  if (r?.scan) state.scan = r.scan;
-  else state.scan = await api(`/api/scans/${state.scan.id}`);
+async function afterDelete(id, item, r) {
+  if (state.scan?.id !== id) { // that result has left the page: load it afresh when it is back
+    otherPhones.find((v) => v.scan.id === id)?.nodes.clear();
+    return;
+  }
+  const scan = r?.scan ?? await api(`/api/scans/${id}`);
+  if (state.scan?.id !== id) return;
+  state.scan = scan;
   const lost = item.kind === 'dir' ? item.dirId : null;
   const openIds = state.nodes.get(state.selected)?.crumbs.map((c) => c.id) ?? [state.selected];
   state.nodes.clear();
@@ -1227,12 +1294,13 @@ async function afterDelete(item, r) {
 }
 
 function openSave(item) {
+  const id = state.scan.id;
   saveDialog({
     path: item.path,
     what: whatText(item),
     name: item.kind === 'dir' && item.isRoot ? item.path.split('/').filter(Boolean).pop() ?? 'phone' : item.name,
     isDir: item.kind === 'dir',
-    start: (dest) => api(`/api/scans/${state.scan.id}/pull`, { method: 'POST', body: JSON.stringify({ ...(item.kind === 'dir' ? { dir: item.dirId } : { dir: item.dirId, file: item.name }), dest }) }),
+    start: (dest) => api(`/api/scans/${id}/pull`, { method: 'POST', body: JSON.stringify({ ...(item.kind === 'dir' ? { dir: item.dirId } : { dir: item.dirId, file: item.name }), dest }) }),
   });
 }
 

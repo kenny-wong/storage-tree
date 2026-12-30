@@ -1,7 +1,7 @@
 {
   "name": "storage-tree",
   "productName": "Storage Tree",
-  "version": "1.27.0",
+  "version": "1.28.0",
   "private": true,
   "description": "Disk usage viewer for this PC and an Android phone over USB or Wi-Fi: folder tree, treemap, largest files, photo browsing, copy and delete.",
   "author": "Kenny Wong",

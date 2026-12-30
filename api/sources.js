@@ -3,6 +3,7 @@
 import { findAdb, hostPortParam, mergeDevices, parseConnect, parseDevices, parseDf, parseDiskstats, parseMdns, parsePair, runAdb, serialParam } from '../lib/adb.js';
 import { listDrives } from '../lib/scan-local.js';
 import { fail, ok } from '../lib/http.js';
+import { listed } from '../lib/phones.js';
 import { pcPlaces } from '../lib/pc-places.js';
 import { pcDrives } from '../lib/drives.js';
 import { chooseFolder } from '../lib/pick-folder.js';
@@ -64,7 +65,9 @@ export async function devices(_request, run = runAdb, find = findAdb) {
     if (s.code === 0 && s.stdout.trim()) hardware.set(serial, s.stdout.trim());
   }));
   const hw = Object.fromEntries(hardware);
-  return ok({ adb, devices: mergeDevices(list, hw) });
+  const found = mergeDevices(list, hw);
+  listed(found); // results are tied to the phones in it
+  return ok({ adb, devices: found });
 }
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
