@@ -10,6 +10,7 @@ import { squarify } from './treemap.js';
 import { initBrowse } from './browse.js';
 import { followDrive, letterOf } from './pc-drives.js';
 import { initUpdate } from './update.js';
+import { ageText, clockText, isStale, shouldRemind } from './staleness.js';
 
 const $ = (id) => document.getElementById(id);
 const MODE_KEY = 'storage-tree:mode:v1';
@@ -81,6 +82,7 @@ const state = {
   tasks: [],
   taskTimer: null,
   sort: readTreeSort(), // the folder list's order; the server picks and orders each folder's rows by it
+  dismissed: new Map(), // scan id -> when "Keep this result" was pressed
 };
 
 function readTreeSort() {
@@ -110,6 +112,7 @@ function switchView(from, to) {
   state.selected = v?.selected ?? 0;
   $('results').hidden = true;
   $('folder-about').hidden = true;
+  $('stale').hidden = true;
   if (!state.scan) {
     $('status').hidden = true;
     $('crumbs').replaceChildren();
@@ -118,10 +121,11 @@ function switchView(from, to) {
   renderStatus();
   if (state.scan.state === 'scanning') poll(); // it kept running on the server while the other tab was open
   else if (state.scan.root) {
-    showResults(state.selected).catch((err) => showStatusError(err.message));
+    showResults(state.selected).then(remind, (err) => showStatusError(err.message));
     if (v.sort !== sortTag()) resort(); // the order was changed on the other tab
   }
   if (state.scan.admin?.state === 'running') pollAdmin(state.scan.id);
+  if (state.scan.update?.state === 'running') pollUpdate(state.scan.id);
 }
 
 function setMode(mode) {
@@ -313,6 +317,7 @@ async function startScan(body) {
     state.expanded = new Set([0]);
     state.selected = 0;
     $('results').hidden = true;
+    $('stale').hidden = true;
     renderStatus();
     poll();
   } catch (err) {
@@ -423,8 +428,14 @@ function renderStatus() {
     if (s.state === 'incomplete') parts.push(h('div', { class: 'incomplete' }, h('b', {}, 'Incomplete: '), s.error));
     parts.push(h('span', {}, `${s.state === 'cancelled' ? 'Stopped' : s.state === 'incomplete' ? 'Partly scanned' : 'Scanned'} ${where}: `, h('b', {}, formatBytes(s.root?.size)),
       ` in ${formatCount(s.root?.count)} files and ${formatCount(s.root?.dirCount)} folders, ${formatSeconds(s.seconds)}`,
-      s.method === 'du' ? ' (sizes from du, rounded to whole KB)' : ''),
-    h('button', { type: 'button', class: 'ghost', onclick: () => startScan(s.source === 'phone' ? { source: 'phone', serial: s.serial, path: s.path, label: s.label } : { source: 'local', path: s.path }) }, 'Scan again'));
+      s.method === 'du' ? ' (sizes from du, rounded to whole KB)' : ''));
+    if (s.update?.state === 'running') {
+      parts.push(h('i', { class: 'spin', 'aria-hidden': 'true' }), h('span', {}, 'Checking for changes…'));
+    } else {
+      if (s.canUpdate) parts.push(h('button', { type: 'button', class: 'ghost', onclick: () => quickUpdate(s.id), title: QUICK_ABOUT }, 'Quick update'));
+      parts.push(h('button', { type: 'button', class: 'ghost', onclick: scanAgain }, 'Scan again'));
+    }
+    parts.push(h('div', { class: 'asof', id: 'asof' }, asOfParts(s)));
     const gap = phoneGapLine(s);
     if (gap) parts.push(gap);
     const admin = adminLine(s);
@@ -444,6 +455,96 @@ function renderStatus() {
   box.replaceChildren(...parts);
   const newList = box.querySelector('details.errors ul');
   if (newList && scrollTop) newList.scrollTop = scrollTop;
+}
+
+/* ---------- how old the result is ---------- */
+
+const QUICK_ABOUT = 'Looks only for what changed: files added, removed or renamed, and changes to files over 50 MB. A smaller file changed in place needs a full scan.';
+
+function scanAgain() {
+  const s = state.scan;
+  startScan(s.source === 'phone' ? { source: 'phone', serial: s.serial, path: s.path, label: s.label } : { source: 'local', path: s.path });
+}
+
+/** "Scanned at 14:32, 25 minutes ago · may be outdated", and what the last quick update found. */
+function asOfParts(s) {
+  if (!s.asOf) return [];
+  const now = Date.now();
+  const u = s.update;
+  const updated = u?.state === 'done';
+  const found = !updated ? '' : !u.folders ? ' Nothing had changed.'
+    : ` ${formatCount(u.folders)} ${u.folders === 1 ? 'folder had' : 'folders had'} changed (${u.bytes < 0 ? '−' : '+'}${formatBytes(Math.abs(u.bytes))}).`;
+  return [
+    h('span', {}, `${updated ? 'Updated' : 'Scanned'} at ${clockText(s.asOf, now)}, ${ageText(now - s.asOf)}.${found}`),
+    u?.state === 'failed' ? h('b', { class: 'old' }, `Quick update failed: ${u.message}`) : null,
+    isStale(s.asOf, now) ? h('b', { class: 'old' }, 'May be outdated.') : null,
+  ].filter(Boolean);
+}
+
+/** A finished result that a reminder or a quick update can apply to. */
+const settled = (s) => Boolean(s?.root && s.asOf && s.state !== 'scanning' && s.state !== 'failed' && s.update?.state !== 'running' && s.admin?.state !== 'running');
+
+/** Puts the reminder over an old result, when it has just come into view. */
+function remind() {
+  const s = state.scan;
+  const show = state.mode !== 'browse' && !$('results').hidden && settled(s)
+    && shouldRemind({ asOf: s.asOf, dismissedAt: state.dismissed.get(s.id), now: Date.now() });
+  const box = $('stale');
+  box.hidden = !show;
+  if (!show) return;
+  const now = Date.now();
+  const where = s.source === 'phone' ? 'on the phone' : 'on this PC';
+  $('stale-title').textContent = `This result is from ${ageText(now - s.asOf).replace(' ago', '')} ago`;
+  $('stale-text').textContent = `${s.update?.state === 'done' ? 'Updated' : 'Scanned'} at ${clockText(s.asOf, now)}. Files added, changed or deleted ${where} since then may not show.`;
+  $('stale-scan-time').textContent = `about ${formatSeconds(Math.max(1, Math.round(s.seconds)))}`;
+  $('stale-quick').hidden = !s.canUpdate;
+  $('stale-about').hidden = !s.canUpdate;
+}
+
+function dismissStale() {
+  if (state.scan) state.dismissed.set(state.scan.id, Date.now());
+  $('stale').hidden = true;
+}
+
+/** Keeps "25 minutes ago" true while the result stays on screen. */
+function tickAge() {
+  const line = $('asof');
+  if (line && state.scan && !$('status').hidden) line.replaceChildren(...asOfParts(state.scan));
+}
+
+async function quickUpdate(id) {
+  $('stale').hidden = true;
+  try {
+    const s = await api(`/api/scans/${id}/update`, { method: 'POST' });
+    if (state.scan?.id !== id) return;
+    state.scan = s;
+    closeMenu();
+    renderStatus();
+    pollUpdate(id);
+  } catch (err) {
+    showStatusError(err.message);
+  }
+}
+
+async function pollUpdate(id) {
+  if (state.scan?.id !== id) return;
+  try {
+    const s = await api(`/api/scans/${id}`);
+    if (state.scan?.id !== id) return;
+    state.scan = s;
+    if (s.update?.state === 'running') {
+      renderStatus();
+      state.pollTimer = setTimeout(() => pollUpdate(id), 500);
+      return;
+    }
+    state.nodes = (await freshNodes(id)) ?? new Map(); // open folders that are still there stay open
+    if (state.scan?.id !== id) return;
+    await showResults(state.nodes.has(state.selected) ? state.selected : 0);
+    renderStatus();
+    if (s.source === 'phone' && state.mode === 'phone') onDeviceChange(); // the space used has changed too
+  } catch (err) {
+    showStatusError(err.message);
+  }
 }
 
 /** The protected-folders line of a PC scan: a button to read them as administrator, progress, or the outcome. */
@@ -840,11 +941,13 @@ function dragAttrs(item) {
 function actionsFor(item) {
   const local = state.scan.source === 'local';
   const scanning = state.scan.state === 'scanning'; // deleting or copying waits until the scan is finished
+  const updating = state.scan.update?.state === 'running';
   const out = [];
   if (item.kind === 'dir') out.push({ label: 'Open here', run: () => select(item.dirId) });
   if (local) out.push({ label: 'Show in Explorer', run: () => (item.kind === 'dir' ? reveal(item.dirId) : reveal(item.dirId, item.name)) });
   else if (!scanning) out.push({ label: 'Save to PC…', run: () => openSave(item) });
   if (scanning) out.push({ label: local ? 'Delete: after the scan' : 'Save and delete: after the scan', disabled: true, run: () => {} });
+  else if (updating) out.push({ label: 'Delete: after the update', disabled: true, run: () => {} });
   else if (!item.isRoot) out.push({ label: local ? 'Move to Recycle Bin…' : 'Delete from phone…', danger: true, run: () => confirmDelete(item) });
   return out;
 }
@@ -1370,6 +1473,13 @@ function init() {
   $('auto-admin').addEventListener('change', (e) => store.set(AUTO_ADMIN_KEY, e.target.checked ? '1' : '0'));
   $('phone-form').addEventListener('submit', (e) => { e.preventDefault(); scanPhone(); });
   $('refresh-devices').addEventListener('click', () => loadDevices());
+  $('stale-scan').addEventListener('click', () => { $('stale').hidden = true; scanAgain(); });
+  $('stale-quick').addEventListener('click', () => quickUpdate(state.scan.id));
+  $('stale-keep').addEventListener('click', dismissStale);
+  setInterval(tickAge, 30_000);
+  const back = () => { if (!document.hidden) { tickAge(); remind(); } };
+  window.addEventListener('focus', back);
+  document.addEventListener('visibilitychange', back);
   setInterval(watchDevices, WATCH_MS);
   window.addEventListener('focus', watchDevices);
   document.addEventListener('visibilitychange', watchDevices);

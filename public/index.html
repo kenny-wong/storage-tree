@@ -13,7 +13,7 @@
     <div class="brand">
       <img src="icon.svg" alt="" width="26" height="26">
       <h1>Storage Tree</h1>
-      <span class="version" id="version">v1.22.0</span>
+      <span class="version" id="version">v1.23.0</span>
       <button type="button" class="ghost check-update" id="check-update" hidden>Check for updates</button>
     </div>
     <svg hidden xmlns="http://www.w3.org/2000/svg">
@@ -106,6 +106,18 @@
         </div>
         <div class="legend" id="legend"></div>
       </section>
+    </div>
+    <div class="stale" id="stale" hidden>
+      <div class="stale-card" role="group" aria-labelledby="stale-title">
+        <h2 id="stale-title"></h2>
+        <p id="stale-text"></p>
+        <div class="stale-buttons">
+          <button type="button" class="primary" id="stale-scan">Scan again<small id="stale-scan-time"></small></button>
+          <button type="button" class="ghost" id="stale-quick">Quick update<small>changes only</small></button>
+        </div>
+        <p class="stale-about" id="stale-about">A quick update finds files added, removed or renamed, and changes to files over 50 MB. A smaller file changed in place needs a full scan.</p>
+        <button type="button" class="link" id="stale-keep">Keep this result</button>
+      </div>
     </div>
   </main>
 

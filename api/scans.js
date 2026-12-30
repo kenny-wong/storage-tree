@@ -9,7 +9,7 @@ import { fail, idParam, lastModified, ok } from '../lib/http.js';
 import { formatBytes } from '../public/format.js';
 import { pullPlan, pullToPc } from '../lib/pull.js';
 import { recycle, removeOnPhone } from '../lib/remove.js';
-import { cancelScan, forget, getScan, protectedFolders, scanStatus, sizeProtected, startScan } from '../lib/scans.js';
+import { cancelScan, forget, getScan, protectedFolders, canUpdate, scanStatus, sizeProtected, startScan, updateScan } from '../lib/scans.js';
 import { startTask, taskStatus } from '../lib/tasks.js';
 import { childrenOf, crumbs, SORTS, fileTypes, largestFiles } from '../lib/tree.js';
 import { statfs } from '../lib/statfs.js';
@@ -119,8 +119,24 @@ export function readProtected({ params }) {
   if (err) return err;
   if (scan.source !== 'local') return fail(400, 'not-local', 'Only scans of this PC have protected folders.');
   if (scan.admin?.state === 'running') return fail(409, 'running', 'Already reading the protected folders.');
+  if (scan.update?.state === 'running') return fail(409, 'updating', 'Wait for the update to finish.');
   if (!protectedFolders(scan).length) return fail(400, 'none', 'This scan has no protected folders left to read.');
   sizeProtected(scan, deps.listAsAdmin);
+  return ok(scanStatus(scan), 202);
+}
+
+export function update({ params }) {
+  const [scan, err] = finishedScan(params);
+  if (err) return err;
+  if (!canUpdate(scan)) return fail(400, 'no-update', 'This result can’t be updated; scan again.');
+  if (scan.update?.state === 'running') return fail(409, 'updating', 'Already updating.');
+  if (scan.admin?.state === 'running') return fail(409, 'running', 'Wait until the protected folders have been read.');
+  let adb = null;
+  if (scan.source === 'phone') {
+    adb = deps.findAdb();
+    if (!adb) return fail(400, 'no-adb', 'adb was not found.');
+  }
+  updateScan(scan, { adb, spawnAdb: deps.spawnAdb });
   return ok(scanStatus(scan), 202);
 }
 
@@ -172,6 +188,7 @@ export async function removeItem({ params, body }) {
   if (err) return err;
   const [d, file, bad] = itemParam(scan, body?.dir, body?.file);
   if (bad) return bad;
+  if (scan.update?.state === 'running') return fail(409, 'updating', 'Wait for the update to finish.');
   if (!file && !d.parent) return fail(400, 'root', 'The scanned folder itself can’t be deleted here; open the folder above it instead.');
   const path = scan.tree.pathOf(d, file ?? undefined);
   const size = file ? d.files.find((f) => f.name === file).size : d.size;
